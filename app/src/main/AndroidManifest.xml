@@ -6,6 +6,9 @@
     <!-- Android 13+ 运行状态通知 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- 悬浮面板由前台服务承载，保证退到后台后进程不被回收 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <!-- 声明可启动的应用（用于"启动应用"步骤），避免使用 QUERY_ALL_PACKAGES -->
     <queries>
@@ -54,6 +57,16 @@
         <receiver
             android:name=".service.StopReceiver"
             android:exported="false" />
+
+        <!-- 悬浮面板主界面：前台服务承载，保证 App 退到后台后进程不被回收 -->
+        <service
+            android:name=".overlay.FloatingService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="automation_floating_overlay" />
+        </service>
 
     </application>
 

@@ -7,8 +7,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Path
-import android.graphics.PointF
-import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -29,6 +27,7 @@ import com.autopass.app.model.StepParams
 import com.autopass.app.model.StepResult
 import com.autopass.app.model.StepRun
 import com.autopass.app.model.StepType
+import com.autopass.app.overlay.TouchRecorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -75,13 +74,9 @@ class A11yService : AccessibilityService() {
     private val gestureLock = Mutex()
 
     private var runJob: Job? = null
-    private var baseInfo: AccessibilityServiceInfo? = null
 
-    // 录制缓冲
-    private val recPoints = ArrayList<PointF>()
-    private var recStart = 0L
-    private var recLast = 0L
-    private var recFinalizeJob: Job? = null
+    /** 录制器：全屏触摸层 */
+    private var recorder: TouchRecorder? = null
 
     private val app: AutoPassApp get() = applicationContext as AutoPassApp
 
@@ -89,7 +84,6 @@ class A11yService : AccessibilityService() {
         super.onServiceConnected()
         instance = this
         status.value = ServiceStatus.ENABLED
-        baseInfo = serviceInfo
         Log.i(TAG, "无障碍服务已连接")
     }
 
@@ -99,6 +93,9 @@ class A11yService : AccessibilityService() {
         status.value = ServiceStatus.DISABLED
         runState.value = RunState.IDLE
         progress.value = null
+        recorder?.stop()
+        recorder = null
+        isRecording.value = false
         scope.cancel()
     }
 
@@ -113,123 +110,44 @@ class A11yService : AccessibilityService() {
     }
 
     // ------------------------------------------------------------------
-    // 事件
+    // 录制
     // ------------------------------------------------------------------
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        val e = event ?: return
-        if (!isRecording.value) return
-        // TYPE_TOUCH_EXPLORATION_GESTURE_END == TYPE_VIEW_TOUCH_EXPLORED (0x400)
-        if (e.eventType != AccessibilityEvent.TYPE_TOUCH_EXPLORATION_GESTURE_END) return
-        handleTouchExplored(e)
-    }
-
-    private fun handleTouchExplored(event: AccessibilityEvent) {
-        val node = event.source ?: return
-        val rect = Rect()
-        node.getBoundsInScreen(rect)
-        if (rect.width() <= 0 || rect.height() <= 0) return
-        val cx = rect.centerX().toFloat()
-        val cy = rect.centerY().toFloat()
-        val now = SystemClock.uptimeMillis()
-
-        if (recPoints.isEmpty() || now - recLast > 420L) {
-            flushRecording()
-            recPoints.clear()
-            recPoints.add(PointF(cx, cy))
-            recStart = now
-        } else {
-            recPoints.add(PointF(cx, cy))
-        }
-        recLast = now
-
-        recFinalizeJob?.cancel()
-        recFinalizeJob = scope.launch {
-            delay(360)
-            flushRecording()
-        }
-    }
-
-    /** 把缓冲的触摸点转成一个步骤 */
-    private fun flushRecording() {
-        if (recPoints.isEmpty()) return
-        val pts = recPoints.toList()
-        recPoints.clear()
-        val dur = (recLast - recStart).coerceAtLeast(0L)
-        val first = pts.first()
-        val last = pts.last()
-        val dist = hypot(last.x - first.x, last.y - first.y)
-        val w = screenWidth().toFloat().coerceAtLeast(1f)
-        val h = screenHeight().toFloat().coerceAtLeast(1f)
-
-        val step = if (pts.size == 1 || dist < 26f) {
-            Step(
-                type = StepType.TAP,
-                params = StepParams(x = first.x / w, y = first.y / h, holdMs = 60L)
-            )
-        } else {
-            Step(
-                type = StepType.SWIPE,
-                params = StepParams(
-                    x = first.x / w, y = first.y / h,
-                    x2 = last.x / w, y2 = last.y / h,
-                    durationMs = max(220L, dur),
-                    curve = false
-                )
-            )
-        }
-        recordedSteps.value = recordedSteps.value + step
-    }
+    /** 录制不再依赖触摸探索事件，这里只保留空实现（AccessibilityService 的抽象方法） */
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
 
     /**
-     * 开关录制模式。触摸探索需要 FLAG_REQUEST_TOUCH_EXPLORATION，
-     * 这里在运行时动态设置，避免平时总是占用触摸探索。
+     * 开关录制模式。
+     *
+     * 录制用「全屏透明触摸层」实现（见 TouchRecorder）：
+     * 不依赖系统「触摸探索」开关，也不调用隐藏 API，任何机型都能录。
      */
     fun setRecordingMode(enabled: Boolean) {
         if (enabled) {
-            val info = AccessibilityServiceInfo()
-            info.eventTypes = AccessibilityEvent.TYPE_TOUCH_EXPLORATION_GESTURE_END or
-                    AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
-                    AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
-            info.feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
-            info.flags = AccessibilityServiceInfo.FLAG_REQUEST_TOUCH_EXPLORATION_MODE or
-                    AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
-                    AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
-            runCatching { serviceInfo = info }
-                .onFailure { Log.w(TAG, "设置 serviceInfo 失败", it) }
-            val ok = setTouchExploration(true)
-            touchExploreAvailable.value = ok
+            if (recorder != null) return
+            val r = TouchRecorder(app)
+            r.onStep = { step -> appendRecordedStep(step) }
+            if (!r.start()) {
+                message.value = "录制需要悬浮窗权限，请先授权"
+                Log.w(TAG, "录制失败：没有悬浮窗权限")
+                return
+            }
+            recorder = r
+            recordedSteps.value = emptyList()
             isRecording.value = true
-            recPoints.clear()
-            message.value = if (ok) "录制已开始" else "该机型不支持触摸录制，请使用准星取点"
+            message.value = "录制已开始，直接在屏幕上操作即可"
+            Log.i(TAG, "开始录制")
         } else {
-            recFinalizeJob?.cancel()
-            flushRecording()
+            recorder?.stop()
+            recorder = null
             isRecording.value = false
-            runCatching { baseInfo?.let { serviceInfo = it } }
-            setTouchExploration(false)
+            Log.i(TAG, "结束录制，共 ${recordedSteps.value.size} 步")
         }
     }
 
-    /** 反射调用系统接口开关触摸探索（隐藏 API，失败即降级为准星模式） */
-    private fun setTouchExploration(enable: Boolean): Boolean {
-        return try {
-            val m = AccessibilityService::class.java
-                .getMethod("setTouchExplorationEnabled", java.lang.Boolean.TYPE)
-            m.invoke(this, enable)
-            true
-        } catch (t: Throwable) {
-            try {
-                val am = getSystemService(Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager
-                val m = android.view.accessibility.AccessibilityManager::class.java
-                    .getMethod("setTouchExplorationEnabled", java.lang.Boolean.TYPE)
-                m.invoke(am, enable)
-                true
-            } catch (t2: Throwable) {
-                Log.w(TAG, "无法切换触摸探索: ${t2.message}")
-                false
-            }
-        }
+    /** 追加一个录到的步骤 */
+    private fun appendRecordedStep(step: Step) {
+        recordedSteps.value = recordedSteps.value + step
     }
 
     // ------------------------------------------------------------------
@@ -634,11 +552,23 @@ class A11yService : AccessibilityService() {
         val progress = MutableStateFlow<RunProgress?>(null)
         val recordedSteps = MutableStateFlow<List<Step>>(emptyList())
         val isRecording = MutableStateFlow(false)
-        val touchExploreAvailable = MutableStateFlow(false)
         val message = MutableStateFlow<String?>(null)
 
         /** 当前操作坐标（px），悬浮层据此显示准星标记 */
         val marker = MutableStateFlow<Pair<Int, Int>?>(null)
+
+        /** takeRecordedSteps 的锁，保证录制结果只被一方消费 */
+        private val recordLock = Any()
+
+        /**
+         * 原子地取走本次录制的结果并清空缓冲。
+         * 完整界面和悬浮层都可能想消费录制结果，用这个方法保证只有一方拿到数据，不会重复添加。
+         */
+        fun takeRecordedSteps(): List<Step> = synchronized(recordLock) {
+            val list = recordedSteps.value
+            recordedSteps.value = emptyList()
+            list
+        }
     }
 }
 

@@ -21,7 +21,9 @@ import com.autopass.app.service.RunState
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** 准星取点的目标类型 */
@@ -48,10 +50,12 @@ class OverlayController(private val context: Context) {
     private var runRoot: View? = null
     private var runParams: WindowManager.LayoutParams? = null
     private var runStatusView: TextView? = null
+    private var runTicker: Job? = null
 
     private var recRoot: View? = null
     private var recParams: WindowManager.LayoutParams? = null
     private var recStatusView: TextView? = null
+    private var recTicker: Job? = null
 
     private var crossView: CrosshairView? = null
     private var crossParams: WindowManager.LayoutParams? = null
@@ -84,6 +88,46 @@ class OverlayController(private val context: Context) {
         scope.launch {
             A11yService.marker.collect { pos ->
                 if (pos == null) hideMarker() else showMarker(pos.first, pos.second)
+            }
+        }
+
+        // 运行状态 → 控制条的显示 / 刷新 / 回收。
+        // 注意：App 打开后会自动退到后台，Compose 界面在后台不再收集状态流，
+        // 所以运行控制条的生命周期必须由这个常驻的原生层自己管，不能交给 Activity。
+        scope.launch {
+            A11yService.runState.collect { state ->
+                when (state) {
+                    RunState.RUNNING, RunState.PAUSED -> {
+                        showRunPanel()
+                        startRunTicker()
+                    }
+
+                    RunState.IDLE -> {
+                        // 结束后延迟移除，避免长期遮挡目标应用
+                        runTicker?.cancel()
+                        runTicker = null
+                        if (runRoot != null) {
+                            scope.launch {
+                                delay(3000)
+                                if (A11yService.runState.value == RunState.IDLE) hideRunPanel()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 录制状态 → 录制控制条
+        scope.launch {
+            A11yService.isRecording.collect { rec ->
+                if (rec) {
+                    showRecordPanel()
+                    startRecTicker()
+                } else {
+                    recTicker?.cancel()
+                    recTicker = null
+                    hideRecordPanel()
+                }
             }
         }
     }
@@ -225,8 +269,21 @@ class OverlayController(private val context: Context) {
         status.text = runProgressText()
     }
 
+    /** 运行中每 500ms 刷新一次进度文本（由常驻层自己驱动，不依赖 Activity） */
+    private fun startRunTicker() {
+        if (runTicker?.isActive == true) return
+        runTicker = scope.launch {
+            while (true) {
+                updateRunPanel()
+                delay(500)
+            }
+        }
+    }
+
     /** 运行结束后移除控制条，避免长期遮挡目标应用 */
     fun hideRunPanel() {
+        runTicker?.cancel()
+        runTicker = null
         runRoot?.let { runCatching { wm.removeView(it) } }
         runRoot = null
         runStatusView = null
@@ -282,7 +339,20 @@ class OverlayController(private val context: Context) {
         status.text = "● 录制中\n已录 $n 步"
     }
 
+    /** 录制中每 500ms 刷新一次已录步数 */
+    private fun startRecTicker() {
+        if (recTicker?.isActive == true) return
+        recTicker = scope.launch {
+            while (true) {
+                updateRecordPanel()
+                delay(500)
+            }
+        }
+    }
+
     fun hideRecordPanel() {
+        recTicker?.cancel()
+        recTicker = null
         recRoot?.let { runCatching { wm.removeView(it) } }
         recRoot = null
         recStatusView = null

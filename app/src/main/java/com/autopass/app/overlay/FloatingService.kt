@@ -1,0 +1,77 @@
+package com.autopass.app.overlay
+
+import android.app.Notification
+import android.app.Service
+import android.content.Intent
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import com.autopass.app.AutoPassApp
+import com.autopass.app.R
+
+/**
+ * 悬浮管理器的前台服务。
+ *
+ * 为什么用前台服务：
+ * App 打开后退到后台，Activity 所在的进程随时可能被系统回收，
+ * 悬浮窗口会一起消失。用前台服务把进程「钉住」，悬浮层才是稳定的主界面。
+ */
+class FloatingService : Service() {
+
+    private var manager: FloatingManager? = null
+    private lateinit var host: OverlayHost
+
+    override fun onCreate() {
+        super.onCreate()
+        startForeground(NOTIF_ID, buildNotification())
+        host = OverlayHost(applicationContext)
+        host.start()
+        manager = FloatingManager(applicationContext, host).also { it.show() }
+        instance = this
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_HIDE -> manager?.hide()
+            else -> manager?.show()
+        }
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        instance = null
+        manager?.hide()
+        runCatching { host.stop() }
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    fun showPanel() = manager?.show() ?: Unit
+    fun hidePanel() = manager?.hide() ?: Unit
+
+    private fun buildNotification(): Notification =
+        NotificationCompat.Builder(this, AutoPassApp.CHANNEL_FLOAT)
+            .setSmallIcon(R.drawable.ic_stat_autopass)
+            .setContentTitle("AutoPass 悬浮面板运行中")
+            .setContentText("点击可回到 AutoPass 管理流程")
+            .setOngoing(true)
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setContentIntent(
+                android.app.PendingIntent.getActivity(
+                    this,
+                    0,
+                    Intent(this, com.autopass.app.MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                    android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
+                )
+            )
+            .build()
+
+    companion object {
+        const val ACTION_HIDE = "com.autopass.app.HIDE_FLOAT"
+        private const val NOTIF_ID = 1002
+
+        @Volatile
+        var instance: FloatingService? = null
+    }
+}

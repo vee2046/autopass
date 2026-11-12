@@ -29,9 +29,21 @@ class AutoPassApp : Application() {
             setShowBadge(false)
         }
         nm.createNotificationChannel(channel)
+
+        // 悬浮面板常驻通知（前台服务需要）
+        val floatChannel = NotificationChannel(
+            CHANNEL_FLOAT,
+            "悬浮面板",
+            NotificationManager.IMPORTANCE_MIN
+        ).apply {
+            description = "悬浮面板运行时常驻通知"
+            setShowBadge(false)
+        }
+        nm.createNotificationChannel(floatChannel)
     }
 
     companion object {
         const val CHANNEL_RUN = "autopass_run"
+        const val CHANNEL_FLOAT = "autopass_float"
     }
 }

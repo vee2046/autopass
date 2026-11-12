@@ -89,7 +89,6 @@ fun EditorScreen(
     onStopRecord: () -> Unit,
     onOpenCrosshair: () -> Unit,
     isRecording: Boolean,
-    recordedCount: Int,
     incomingSteps: List<Step> = emptyList(),
     onIncomingConsumed: () -> Unit = {}
 ) {
@@ -290,7 +289,7 @@ fun EditorScreen(
     }
 }
 
-private fun defaultStep(type: StepType): Step = when (type) {
+fun defaultStep(type: StepType): Step = when (type) {
     StepType.TAP -> Step(type = type)
     StepType.LONG_PRESS -> Step(type = type, params = stepParamsHold(600))
     StepType.SWIPE -> Step(
@@ -631,7 +630,7 @@ private fun StepEditSheet(
 }
 
 @Composable
-private fun RatioSlider(label: String, value: Float, onChange: (Float) -> Unit) {
+fun RatioSlider(label: String, value: Float, onChange: (Float) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         Text("$label：${Format.percent(value)}", style = MaterialTheme.typography.bodySmall)
         Slider(

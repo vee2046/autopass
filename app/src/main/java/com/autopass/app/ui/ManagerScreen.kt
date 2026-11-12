@@ -1,0 +1,682 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package com.autopass.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.autopass.app.model.Flow
+import com.autopass.app.model.LoopMode
+import com.autopass.app.model.Step
+import com.autopass.app.model.StepParams
+import com.autopass.app.model.StepType
+import java.util.UUID
+
+/**
+ * 悬浮管理界面 —— 列表页。
+ * 全部交互都在悬浮层完成，不需要打开全屏界面。
+ */
+@Composable
+fun ManagerScreen(
+    flows: List<Flow>,
+    serviceOn: Boolean,
+    overlayOk: Boolean,
+    recording: Boolean,
+    onRun: (Flow) -> Unit,
+    onEdit: (Flow) -> Unit,
+    onDelete: (Flow) -> Unit,
+    onDuplicate: (Flow) -> Unit,
+    onToggleFavorite: (Flow) -> Unit,
+    onNew: () -> Unit,
+    onRecord: () -> Unit,
+    onCrosshair: () -> Unit,
+    onOpenFull: () -> Unit,
+    onOpenAccessibility: () -> Unit,
+    onOpenOverlay: () -> Unit,
+    onCollapse: () -> Unit
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
+            .padding(12.dp)
+    ) {
+        // 标题栏
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Fullscreen, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(6.dp))
+            Text(
+                "AutoPass",
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(onClick = onOpenFull, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Default.Settings, "完整界面", Modifier.size(18.dp))
+            }
+            IconButton(onClick = onCollapse, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Default.KeyboardArrowDown, "收起", Modifier.size(20.dp))
+            }
+        }
+
+        // 状态
+        val statusText = when {
+            !serviceOn -> "⚠ 无障碍未开启，无法执行"
+            recording -> "● 录制中"
+            else -> "● 已就绪 · ${flows.size} 个流程"
+        }
+        Text(
+            statusText,
+            fontSize = 12.sp,
+            color = if (!serviceOn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+        )
+
+        if (!serviceOn || !overlayOk) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (!serviceOn) {
+                    MiniButton("开无障碍", onOpenAccessibility)
+                }
+                if (!overlayOk) {
+                    MiniButton("开悬浮窗", onOpenOverlay)
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+        }
+
+        // 流程列表
+        if (flows.isEmpty()) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 18.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("还没有流程，点下面的「新建」", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else {
+            LazyColumn(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 260.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                itemsIndexed(flows) { _, flow ->
+                    FlowRow(
+                        flow = flow,
+                        onRun = { onRun(flow) },
+                        onEdit = { onEdit(flow) },
+                        onDuplicate = { onDuplicate(flow) },
+                        onFavorite = { onToggleFavorite(flow) },
+                        onDelete = { onDelete(flow) }
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            MiniButton("＋ 新建", onNew, primary = true)
+            MiniButton(if (recording) "● 完成录制" else "● 录制", onRecord)
+            MiniButton("◎ 准星", onCrosshair)
+        }
+    }
+}
+
+/** 折叠状态下的窄条 */
+@Composable
+fun CollapsedBar(
+    onExpand: () -> Unit,
+    onRecord: () -> Unit,
+    onCrosshair: () -> Unit,
+    onClose: () -> Unit
+) {
+    Column(
+        Modifier
+            .width(64.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+            .padding(6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        IconButton(onClick = onExpand, modifier = Modifier.size(34.dp)) {
+            Icon(Icons.Default.KeyboardArrowUp, "展开", Modifier.size(20.dp))
+        }
+        IconButton(onClick = onRecord, modifier = Modifier.size(34.dp)) {
+            Icon(
+                Icons.Default.FiberManualRecord, "录制", Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.error
+            )
+        }
+        IconButton(onClick = onCrosshair, modifier = Modifier.size(34.dp)) {
+            Icon(Icons.Default.MyLocation, "准星", Modifier.size(16.dp))
+        }
+        IconButton(onClick = onClose, modifier = Modifier.size(34.dp)) {
+            Icon(Icons.Default.Delete, "关闭", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/**
+ * 删除确认。
+ *
+ * 注意：这里不能用 AlertDialog —— 悬浮面板的 ComposeView 挂在系统窗口上，
+ * 没有 Activity 的 window token，弹窗会抛 BadTokenException 直接把 App 崩掉。
+ * 所以做成「整块面板替换」的普通布局。
+ */
+@Composable
+fun DeleteConfirm(name: String, onCancel: () -> Unit, onConfirm: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
+            .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            "删除流程",
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(bottom = 8.dp)
+        )
+        Text(
+            "确定删除「$name」吗？此操作不可撤销。",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 14.dp)
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) {
+                Text("取消", fontSize = 12.sp)
+            }
+            Button(
+                onClick = onConfirm,
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            ) {
+                Text("删除", fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+/** 列表中的一条流程 */
+@Composable
+private fun FlowRow(
+    flow: Flow,
+    onRun: () -> Unit,
+    onEdit: () -> Unit,
+    onDuplicate: () -> Unit,
+    onFavorite: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    flow.name,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onEdit() }
+                )
+                IconButton(onClick = onFavorite, modifier = Modifier.size(30.dp)) {
+                    Icon(
+                        if (flow.favorite) Icons.Default.Star else Icons.Default.StarBorder,
+                        "收藏",
+                        Modifier.size(16.dp),
+                        tint = if (flow.favorite) Color(0xFFFFB300) else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Text(
+                buildString {
+                    append("${flow.steps.size} 步 · ${flow.loopMode.label}")
+                    if (flow.loopMode == LoopMode.N_TIMES) append(" ×${flow.loopCount}")
+                    if (flow.runCount > 0) append(" · 已跑 ${flow.runCount} 次")
+                },
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onRun, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Default.PlayArrow, "运行", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                }
+                IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Default.Edit, "编辑", Modifier.size(15.dp))
+                }
+                IconButton(onClick = onDuplicate, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Default.ContentCopy, "复制", Modifier.size(15.dp))
+                }
+                IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Default.Delete, "删除", Modifier.size(15.dp), tint = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 悬浮管理界面 —— 编辑页（新增 / 修改流程）。
+ */
+@Composable
+fun ManagerEditor(
+    flow: Flow,
+    onSave: (Flow) -> Unit,
+    onCancel: () -> Unit,
+    onChange: (Flow) -> Unit = {},
+    onRename: (Flow) -> Unit = {},
+    onTextRequest: (flowId: String, stepId: String, field: String) -> Unit = { _, _, _ -> }
+) {
+    var local by remember(flow.id) { mutableStateOf(flow) }
+    var expandedStep by remember { mutableStateOf<String?>(null) }
+
+    // 外部改名后同步回来
+    LaunchedEffect(flow.name) {
+        if (flow.name != local.name) local = local.copy(name = flow.name)
+    }
+
+    // 外部（准星取点 / 录制）追加的步骤同步回来。
+    // 只做「追加」同步：外部步数比本地多才覆盖，避免把用户正在编辑的内容冲掉。
+    LaunchedEffect(flow.steps.size) {
+        if (flow.steps.size > local.steps.size) {
+            local = local.copy(steps = flow.steps)
+        }
+    }
+
+    // 任何改动立即落库（悬浮层无法用键盘输入，所以必须自动保存）
+    fun update(f: Flow) {
+        local = f
+        onChange(f)
+    }
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
+            .padding(12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onCancel, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Default.ArrowBack, "返回", Modifier.size(18.dp))
+            }
+            Text(
+                if (flow.steps.isEmpty() && flow.name.startsWith("新流程")) "新建流程" else "编辑流程",
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(onClick = { onSave(local) }, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Default.Check, "保存", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "流程名称",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(local.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+            TextButton(onClick = { onRename(local) }) { Text("重命名", fontSize = 12.sp) }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("循环", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LoopMode.entries.forEach { m ->
+                FilterChip(
+                    selected = local.loopMode == m,
+                    onClick = { update(local.copy(loopMode = m)) },
+                    label = { Text(m.label, fontSize = 11.sp) }
+                )
+            }
+        }
+        if (local.loopMode == LoopMode.N_TIMES) {
+            Spacer(Modifier.height(6.dp))
+            NumberField(
+                label = "重复次数",
+                value = local.loopCount.toLong(),
+                suffix = "次",
+                min = 1,
+                max = 100000,
+                modifier = Modifier.fillMaxWidth(),
+                onChange = { update(local.copy(loopCount = it.toInt())) }
+            )
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "步骤 · ${local.steps.size}",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        if (local.steps.isEmpty()) {
+            Text(
+                "还没有步骤，在下面选一个添加",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 8.dp)
+            )
+        } else {
+            LazyColumn(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 230.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                itemsIndexed(local.steps) { index, step ->
+                    Column {
+                        StepRow(
+                            index = index,
+                            step = step,
+                            expanded = expandedStep == step.id,
+                            onToggle = { expandedStep = if (expandedStep == step.id) null else step.id },
+                            onEnabled = { update(local.replaceStep(step.id) { it.copy(enabled = !it.enabled) }) },
+                            onUp = { update(local.moveStep(index, -1)) },
+                            onDown = { update(local.moveStep(index, 1)) },
+                            onDelete = {
+                                update(local.copy(steps = local.steps.filterIndexed { i, _ -> i != index }))
+                                expandedStep = null
+                            }
+                        )
+                        if (expandedStep == step.id) {
+                            StepParamsEditor(step, onEditText = { field ->
+                                onTextRequest(local.id, step.id, field)
+                            }) { newStep ->
+                                update(local.replaceStep(step.id) { newStep })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Text("添加步骤", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FlowChips(
+            StepType.entries.toList(),
+            label = { it.label },
+            onPick = { type ->
+                val s = defaultStep(type).copy(id = UUID.randomUUID().toString())
+                update(local.copy(steps = local.steps + s))
+                expandedStep = s.id
+            }
+        )
+    }
+}
+
+/** 步骤行 */
+@Composable
+private fun StepRow(
+    index: Int,
+    step: Step,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onEnabled: () -> Unit,
+    onUp: () -> Unit,
+    onDown: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Card(
+        onClick = onToggle,
+        colors = CardDefaults.cardColors(
+            containerColor = if (expanded) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(Modifier.padding(start = 8.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "${index + 1}. ${step.type.label}",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Switch(checked = step.enabled, onCheckedChange = { onEnabled() })
+            IconButton(onClick = onUp, modifier = Modifier.size(28.dp)) {
+                Icon(Icons.Default.KeyboardArrowUp, "上移", Modifier.size(15.dp))
+            }
+            IconButton(onClick = onDown, modifier = Modifier.size(28.dp)) {
+                Icon(Icons.Default.KeyboardArrowDown, "下移", Modifier.size(15.dp))
+            }
+            IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
+                Icon(Icons.Default.Delete, "删除", Modifier.size(15.dp), tint = MaterialTheme.colorScheme.error)
+            }
+        }
+        Text(
+            stepSummary(step),
+            fontSize = 10.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 6.dp)
+        )
+    }
+}
+
+/** 步骤参数编辑（行内展开，不用 BottomSheet） */
+@Composable
+private fun StepParamsEditor(
+    step: Step,
+    onEditText: (field: String) -> Unit = {},
+    onChange: (Step) -> Unit
+) {
+    val p = step.params
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp)
+    ) {
+        when (step.type) {
+            StepType.TAP, StepType.LONG_PRESS -> {
+                RatioSlider("X 坐标", p.x) { v -> onChange(step.copy(params = p.copy(x = v))) }
+                RatioSlider("Y 坐标", p.y) { v -> onChange(step.copy(params = p.copy(y = v))) }
+                if (step.type == StepType.LONG_PRESS) {
+                    NumberField(
+                        "长按时长", p.holdMs, "ms", 100, 60000, Modifier.fillMaxWidth()
+                    ) { onChange(step.copy(params = p.copy(holdMs = it))) }
+                }
+            }
+
+            StepType.SWIPE -> {
+                RatioSlider("起点 X", p.x) { v -> onChange(step.copy(params = p.copy(x = v))) }
+                RatioSlider("起点 Y", p.y) { v -> onChange(step.copy(params = p.copy(y = v))) }
+                RatioSlider("终点 X", p.x2) { v -> onChange(step.copy(params = p.copy(x2 = v))) }
+                RatioSlider("终点 Y", p.y2) { v -> onChange(step.copy(params = p.copy(y2 = v))) }
+                NumberField(
+                    "滑动时长", p.durationMs, "ms", 50, 60000, Modifier.fillMaxWidth()
+                ) { onChange(step.copy(params = p.copy(durationMs = it))) }
+            }
+
+            StepType.WAIT -> {
+                NumberField(
+                    "等待时长", p.durationMs, "ms", 0, 600000, Modifier.fillMaxWidth()
+                ) { onChange(step.copy(params = p.copy(durationMs = it))) }
+            }
+
+            StepType.LAUNCH_APP -> {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("应用包名", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            p.packageName.ifBlank { "未设置" },
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    TextButton(onClick = { onEditText("packageName") }) { Text("输入", fontSize = 12.sp) }
+                }
+            }
+
+            StepType.KEY -> {
+                Text("按键", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowChips(
+                    listOf("BACK" to "返回", "HOME" to "主页", "RECENTS" to "最近任务", "NOTIF" to "通知栏"),
+                    label = { it.second },
+                    onPick = { onChange(step.copy(params = p.copy(keyAction = it.first))) }
+                )
+            }
+
+            StepType.SCREENSHOT -> {
+                Text("截图保存到 App 私有目录，无需参数", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        NumberField("前置延迟", step.delayBeforeMs, "ms", 0, 600000, Modifier.fillMaxWidth()) {
+            onChange(step.copy(delayBeforeMs = it))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            NumberField(
+                "重复", step.repeatCount.toLong(), "次", 1, 100000, Modifier.weight(1f)
+            ) { onChange(step.copy(repeatCount = it.toInt())) }
+            NumberField(
+                "间隔", step.repeatIntervalMs, "ms", 0, 600000, Modifier.weight(1f)
+            ) { onChange(step.copy(repeatIntervalMs = it)) }
+        }
+        NumberField("随机抖动", step.jitterMs, "ms", 0, 60000, Modifier.fillMaxWidth()) {
+            onChange(step.copy(jitterMs = it))
+        }
+    }
+}
+
+/** 横向排列的 chip 组 */
+@Composable
+private fun <T> FlowChips(items: List<T>, label: (T) -> String, onPick: (T) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        items.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                row.forEach { item ->
+                    FilterChip(
+                        selected = false,
+                        onClick = { onPick(item) },
+                        label = { Text(label(item), fontSize = 11.sp) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 小按钮 */
+@Composable
+private fun MiniButton(
+    text: String,
+    onClick: () -> Unit,
+    primary: Boolean = false
+) {
+    Text(
+        text,
+        fontSize = 12.sp,
+        color = if (primary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(
+                if (primary) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp)
+    )
+}
+
+/** 替换某一步 */
+private fun Flow.replaceStep(stepId: String, transform: (Step) -> Step): Flow =
+    copy(steps = steps.map { if (it.id == stepId) transform(it) else it })
+
+/** 上下移动某一步 */
+private fun Flow.moveStep(index: Int, delta: Int): Flow {
+    val target = index + delta
+    if (target < 0 || target >= steps.size) return this
+    val list = steps.toMutableList()
+    val tmp = list[index]
+    list[index] = list[target]
+    list[target] = tmp
+    return copy(steps = list)
+}

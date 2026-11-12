@@ -5,10 +5,12 @@ import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -26,6 +28,7 @@ import com.autopass.app.model.Step
 import com.autopass.app.model.StepParams
 import com.autopass.app.model.StepType
 import com.autopass.app.overlay.CrossMode
+import com.autopass.app.overlay.FloatingService
 import com.autopass.app.overlay.OverlayHub
 import com.autopass.app.util.Permissions
 import com.autopass.app.service.A11yService
@@ -39,28 +42,132 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 class MainActivity : ComponentActivity() {
 
+    companion object {
+        const val EXTRA_RUN_FLOW = "autopass_run_flow"
+
+        /** 悬浮层请求文字输入用（悬浮层拿不到键盘焦点，文字一律回前台处理） */
+        const val EXTRA_TEXT_FLOW = "autopass_text_flow"
+        const val EXTRA_TEXT_STEP = "autopass_text_step"
+        const val EXTRA_TEXT_FIELD = "autopass_text_field"
+
+        /** 用户从悬浮面板点「完整界面」时置 true：这次不再自动退到后台 */
+        @Volatile
+        var wantForeground = false
+    }
+
     /** 外部触发：通过 Intent extra 指定要立即运行的流程 id（供 Tasker / adb / 快捷方式调用） */
     private val launchFlowId = MutableStateFlow<String?>(null)
+    private var pendingText: (() -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         launchFlowId.value = intent.getStringExtra(EXTRA_RUN_FLOW)
+        pendingText = buildTextRequest(intent)
         enableEdgeToEdge()
         setContent {
             AutoPassTheme {
                 AppRoot(launchFlowId)
             }
         }
+        // 悬浮面板由前台服务承载，App 退后台后它也活着
+        runCatching {
+            ContextCompat.startForegroundService(this, Intent(this, FloatingService::class.java))
+        }
+        // 返回键不是退出，而是回到悬浮面板
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                FloatingService.instance?.showPanel()
+                moveTaskToBack(true)
+            }
+        })
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         launchFlowId.value = intent.getStringExtra(EXTRA_RUN_FLOW)
+        pendingText = buildTextRequest(intent)
     }
 
-    companion object {
-        const val EXTRA_RUN_FLOW = "autopass_run_flow"
+    /**
+     * 悬浮层没有输入焦点（系统限制），文字输入一律交回前台 Activity 处理。
+     * 请求方式：Intent 带上 flowId / stepId / field，这里弹原生对话框。
+     */
+    private fun buildTextRequest(intent: Intent?): (() -> Unit)? {
+        if (intent == null) return null
+        val store = (application as AutoPassApp).store
+        val flowId = intent.getStringExtra(EXTRA_TEXT_FLOW) ?: return null
+        val stepId = intent.getStringExtra(EXTRA_TEXT_STEP)
+        val field = intent.getStringExtra(EXTRA_TEXT_FIELD) ?: "name"
+        val flow = store.getFlow(flowId) ?: return null
+        intent.removeExtra(EXTRA_TEXT_FLOW)
+        intent.removeExtra(EXTRA_TEXT_STEP)
+        intent.removeExtra(EXTRA_TEXT_FIELD)
+        return {
+            if (stepId == null) {
+                showTextDialog("重命名流程", flow.name) { value ->
+                    store.upsertFlow(flow.copy(name = value, updatedAt = System.currentTimeMillis()))
+                    toast("已重命名为「$value」")
+                    backToFloating()
+                }
+            } else {
+                val step = flow.steps.firstOrNull { it.id == stepId }
+                if (step != null) {
+                    showTextDialog("输入$field", step.params.packageName) { value ->
+                        val newStep = step.copy(params = step.params.copy(packageName = value))
+                        store.upsertFlow(
+                            flow.copy(
+                                steps = flow.steps.map { if (it.id == stepId) newStep else it },
+                                updatedAt = System.currentTimeMillis()
+                            )
+                        )
+                        toast("已保存")
+                        backToFloating()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showTextDialog(title: String, initial: String, onOk: (String) -> Unit) {
+        val input = android.widget.EditText(this).apply {
+            setText(initial)
+            setSelection(text.length)
+            setSingleLine()
+        }
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val box = android.widget.FrameLayout(this).apply {
+            setPadding(pad, pad / 2, pad, 0)
+            addView(input)
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(box)
+            .setPositiveButton("确定") { _, _ -> onOk(input.text.toString().trim()) }
+            .setNegativeButton("取消", null)
+            .setOnDismissListener { backToFloating() }
+            .show()
+    }
+
+    private fun backToFloating() {
+        FloatingService.instance?.showPanel()
+        moveTaskToBack(true)
+    }
+
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+
+    /** 打开 App 后自动退到后台，主界面交给悬浮面板 */
+    override fun onResume() {
+        super.onResume()
+        if (wantForeground) {
+            wantForeground = false
+            FloatingService.instance?.hidePanel()
+            pendingText?.invoke()
+            pendingText = null
+            return
+        }
+        FloatingService.instance?.showPanel()
+        window.decorView.postDelayed({ moveTaskToBack(true) }, 300)
     }
 }
 
@@ -82,9 +189,7 @@ private fun AppRoot(launchFlowId: MutableStateFlow<String?>) {
     val flows by store.flows.collectAsStateWithLifecycle()
     val runs by store.runs.collectAsStateWithLifecycle()
     val serviceStatus by A11yService.status.collectAsStateWithLifecycle()
-    val runState by A11yService.runState.collectAsStateWithLifecycle()
     val isRecording by A11yService.isRecording.collectAsStateWithLifecycle()
-    val recordedSteps by A11yService.recordedSteps.collectAsStateWithLifecycle()
     val launchFlow by launchFlowId.collectAsStateWithLifecycle()
 
     var route by remember { mutableStateOf<Route>(Route.Home) }
@@ -115,28 +220,19 @@ private fun AppRoot(launchFlowId: MutableStateFlow<String?>) {
         onDispose { owner?.lifecycle?.removeObserver(observer) }
     }
 
-    // 录制结束后把录到的步骤交给编辑器
+    // 录制结束后把录到的步骤交给编辑器。
+    // 原子消费：悬浮层若先消费过，这里就拿不到，不会重复添加。
+    var wasRecording by remember { mutableStateOf(false) }
     LaunchedEffect(isRecording) {
-        if (!isRecording && recordedSteps.isNotEmpty()) {
-            pendingSteps = recordedSteps
-            A11yService.recordedSteps.value = emptyList()
+        if (wasRecording && !isRecording) {
+            val steps = A11yService.takeRecordedSteps()
+            if (steps.isNotEmpty()) pendingSteps = steps
         }
+        wasRecording = isRecording
     }
 
-    // 运行中刷新悬浮控制条；运行结束后保留 3 秒再自动移除，避免长期遮挡目标应用
-    LaunchedEffect(runState) {
-        if (runState == com.autopass.app.service.RunState.IDLE) {
-            overlay.updateRunPanel()
-            kotlinx.coroutines.delay(3000)
-            overlay.hideRunPanel()
-            return@LaunchedEffect
-        }
-        while (runState != com.autopass.app.service.RunState.IDLE) {
-            overlay.updateRunPanel()
-            kotlinx.coroutines.delay(500)
-        }
-        overlay.updateRunPanel()
-    }
+    // 运行控制条的生命周期由常驻的 OverlayController 自己管（App 退到后台后 Activity 不再收集状态流，
+    // 放在这里会导致运行结束后控制条一直留在屏幕上）
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -302,7 +398,6 @@ private fun AppRoot(launchFlowId: MutableStateFlow<String?>) {
                     onStopRecord = { stopRecording() },
                     onOpenCrosshair = { openCrosshair() },
                     isRecording = isRecording,
-                    recordedCount = recordedSteps.size,
                     incomingSteps = pendingSteps,
                     onIncomingConsumed = { pendingSteps = emptyList() }
                 )
