@@ -178,4 +178,9 @@ class Settings(context: Context) {
     var notifAsked: Boolean
         get() = prefs.getBoolean("notif_asked", false)
         set(v) = prefs.edit().putBoolean("notif_asked", v).apply()
+
+    /** 运行时是否显示「点击位置」准星标记 */
+    var showStepMarker: Boolean
+        get() = prefs.getBoolean("show_step_marker", true)
+        set(v) = prefs.edit().putBoolean("show_step_marker", v).apply()
 }

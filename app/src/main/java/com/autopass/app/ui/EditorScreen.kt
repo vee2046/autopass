@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -135,12 +136,12 @@ fun EditorScreen(
         },
         bottomBar = {
             Row(
-                Modifier.fillMaxWidth().padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Button(onClick = { showAddSheet = true }, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Default.Add, null)
-                    Text("  添加步骤")
+                    Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp))
+                    Text(" 添加", maxLines = 1, softWrap = false, fontSize = 13.sp)
                 }
                 Button(
                     onClick = { if (isRecording) onStopRecord() else onStartRecord() },
@@ -153,12 +154,17 @@ fun EditorScreen(
                         androidx.compose.material3.ButtonDefaults.buttonColors()
                     }
                 ) {
-                    Icon(Icons.Default.FiberManualRecord, null)
-                    Text(if (isRecording) "  完成录制 ($recordedCount)" else "  录制")
+                    Icon(Icons.Default.FiberManualRecord, null, modifier = Modifier.size(18.dp))
+                    Text(
+                        if (isRecording) " 完成" else " 录制",
+                        maxLines = 1,
+                        softWrap = false,
+                        fontSize = 13.sp
+                    )
                 }
                 Button(onClick = onOpenCrosshair, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Default.MyLocation, null)
-                    Text(" 准星取点")
+                    Icon(Icons.Default.MyLocation, null, modifier = Modifier.size(18.dp))
+                    Text(" 准星", maxLines = 1, softWrap = false, fontSize = 13.sp)
                 }
             }
         }

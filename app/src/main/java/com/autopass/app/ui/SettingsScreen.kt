@@ -183,6 +183,12 @@ fun SettingsScreen(
                     checked = settings.notifyOnFinish,
                     onCheckedChange = { settings.notifyOnFinish = it }
                 )
+                SwitchRow(
+                    title = "运行时显示点击位置",
+                    subtitle = "在屏幕上用一个橙色准星标出当前自动点击的位置",
+                    checked = settings.showStepMarker,
+                    onCheckedChange = { settings.showStepMarker = it }
+                )
             }
 
             SectionCard("数据") {

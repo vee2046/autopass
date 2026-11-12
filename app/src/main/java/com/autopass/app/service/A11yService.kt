@@ -339,6 +339,7 @@ class A11yService : AccessibilityService() {
         }
 
         val endedAt = System.currentTimeMillis()
+        clearMarker()
         return RunRecord(
             flowId = flow.id,
             flowName = flow.name,
@@ -356,16 +357,56 @@ class A11yService : AccessibilityService() {
         val w = screenWidth().toFloat().coerceAtLeast(1f)
         val h = screenHeight().toFloat().coerceAtLeast(1f)
         when (step.type) {
-            StepType.TAP -> repeatStep(step) { tap(p.x * w, p.y * h, p.holdMs) }
-            StepType.LONG_PRESS -> repeatStep(step) { tap(p.x * w, p.y * h, max(p.holdMs, 300L)) }
-            StepType.SWIPE -> repeatStep(step) {
-                swipe(p.x * w, p.y * h, p.x2 * w, p.y2 * h, p.durationMs, p.curve)
+            StepType.TAP -> {
+                publishMarker(p.x * w, p.y * h)
+                repeatStep(step) { tap(p.x * w, p.y * h, p.holdMs) }
             }
-            StepType.WAIT -> delayInterruptible(p.durationMs)
-            StepType.LAUNCH_APP -> launchApp(p.packageName)
-            StepType.KEY -> performKey(p.keyAction)
-            StepType.SCREENSHOT -> takeScreenshot()
+
+            StepType.LONG_PRESS -> {
+                publishMarker(p.x * w, p.y * h)
+                repeatStep(step) { tap(p.x * w, p.y * h, max(p.holdMs, 300L)) }
+            }
+
+            StepType.SWIPE -> {
+                publishMarker(p.x * w, p.y * h)
+                repeatStep(step) {
+                    swipe(p.x * w, p.y * h, p.x2 * w, p.y2 * h, p.durationMs, p.curve)
+                }
+            }
+
+            StepType.WAIT -> {
+                clearMarker()
+                delayInterruptible(p.durationMs)
+            }
+
+            StepType.LAUNCH_APP -> {
+                clearMarker()
+                launchApp(p.packageName)
+            }
+
+            StepType.KEY -> {
+                clearMarker()
+                performKey(p.keyAction)
+            }
+
+            StepType.SCREENSHOT -> {
+                clearMarker()
+                takeScreenshot()
+            }
         }
+    }
+
+    /** 把当前操作坐标广播给悬浮层，用来显示「准星标记」 */
+    private fun publishMarker(x: Float, y: Float) {
+        if (!app.settings.showStepMarker) {
+            marker.value = null
+            return
+        }
+        marker.value = x.toInt() to y.toInt()
+    }
+
+    private fun clearMarker() {
+        marker.value = null
     }
 
     private suspend fun repeatStep(step: Step, block: suspend () -> Unit) {
@@ -595,6 +636,9 @@ class A11yService : AccessibilityService() {
         val isRecording = MutableStateFlow(false)
         val touchExploreAvailable = MutableStateFlow(false)
         val message = MutableStateFlow<String?>(null)
+
+        /** 当前操作坐标（px），悬浮层据此显示准星标记 */
+        val marker = MutableStateFlow<Pair<Int, Int>?>(null)
     }
 }
 
