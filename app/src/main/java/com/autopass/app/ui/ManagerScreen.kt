@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MyLocation
@@ -88,6 +89,9 @@ fun ManagerScreen(
     onNew: () -> Unit,
     onRecord: () -> Unit,
     onCrosshair: () -> Unit,
+    onOpenRuns: () -> Unit,
+    onExport: () -> Unit,
+    onImport: () -> Unit,
     onOpenFull: () -> Unit,
     onOpenAccessibility: () -> Unit,
     onOpenOverlay: () -> Unit,
@@ -111,6 +115,9 @@ fun ManagerScreen(
                 fontSize = 15.sp,
                 modifier = Modifier.weight(1f)
             )
+            IconButton(onClick = onOpenRuns, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Default.History, "运行历史", Modifier.size(18.dp))
+            }
             IconButton(onClick = onOpenFull, modifier = Modifier.size(32.dp)) {
                 Icon(Icons.Default.Settings, "完整界面", Modifier.size(18.dp))
             }
@@ -178,6 +185,11 @@ fun ManagerScreen(
             MiniButton("＋ 新建", onNew, primary = true)
             MiniButton(if (recording) "● 完成录制" else "● 录制", onRecord)
             MiniButton("◎ 准星", onCrosshair)
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            MiniButton("导出", onExport)
+            MiniButton("导入", onImport)
         }
     }
 }
@@ -343,22 +355,21 @@ fun ManagerEditor(
     onCancel: () -> Unit,
     onChange: (Flow) -> Unit = {},
     onRename: (Flow) -> Unit = {},
-    onTextRequest: (flowId: String, stepId: String, field: String) -> Unit = { _, _, _ -> }
+    onTextRequest: (flowId: String, stepId: String, field: String) -> Unit = { _, _, _ -> },
+    onNumberRequest: (flowId: String, stepId: String?, field: String, value: Long, min: Long, max: Long) -> Unit =
+        { _, _, _, _, _, _ -> },
+    onCrosshair: () -> Unit = {},
+    onRecord: () -> Unit = {}
 ) {
     var local by remember(flow.id) { mutableStateOf(flow) }
     var expandedStep by remember { mutableStateOf<String?>(null) }
 
-    // 外部改名后同步回来
-    LaunchedEffect(flow.name) {
-        if (flow.name != local.name) local = local.copy(name = flow.name)
-    }
-
-    // 外部（准星取点 / 录制）追加的步骤同步回来。
-    // 只做「追加」同步：外部步数比本地多才覆盖，避免把用户正在编辑的内容冲掉。
-    LaunchedEffect(flow.steps.size) {
-        if (flow.steps.size > local.steps.size) {
-            local = local.copy(steps = flow.steps)
-        }
+    // 外部改动同步回来。
+    // 编辑器里的每一次修改都会立刻落库（悬浮层没有键盘，改完必须马上存），
+    // 所以 store 永远是最新的一份，直接覆盖本地状态即可。
+    // 覆盖的场景：前台原生对话框输入的数字、准星取点 / 录制追加的步骤。
+    LaunchedEffect(flow.updatedAt) {
+        if (flow.updatedAt != local.updatedAt) local = flow
     }
 
     // 任何改动立即落库（悬浮层无法用键盘输入，所以必须自动保存）
@@ -375,117 +386,158 @@ fun ManagerEditor(
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
             .padding(12.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onCancel, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Default.ArrowBack, "返回", Modifier.size(18.dp))
+        // 整个编辑器放进一个可滚动的列表里：
+        // 悬浮面板高度有限，内容再长也不会把「添加步骤」挤出屏幕。
+        LazyColumn(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = 420.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onCancel, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Default.ArrowBack, "返回", Modifier.size(18.dp))
+                    }
+                    Text(
+                        if (flow.steps.isEmpty() && flow.name.startsWith("新流程")) "新建流程" else "编辑流程",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = { onSave(local) }, modifier = Modifier.size(32.dp)) {
+                        Icon(
+                            Icons.Default.Check,
+                            "保存",
+                            Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
             }
-            Text(
-                if (flow.steps.isEmpty() && flow.name.startsWith("新流程")) "新建流程" else "编辑流程",
-                fontWeight = FontWeight.Bold,
-                fontSize = 15.sp,
-                modifier = Modifier.weight(1f)
-            )
-            IconButton(onClick = { onSave(local) }, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Default.Check, "保存", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "流程名称",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(local.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+                    TextButton(onClick = { onRename(local) }) { Text("重命名", fontSize = 12.sp) }
+                }
             }
-        }
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "流程名称",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(local.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            }
-            TextButton(onClick = { onRename(local) }) { Text("重命名", fontSize = 12.sp) }
-        }
-
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("循环", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            LoopMode.entries.forEach { m ->
-                FilterChip(
-                    selected = local.loopMode == m,
-                    onClick = { update(local.copy(loopMode = m)) },
-                    label = { Text(m.label, fontSize = 11.sp) }
-                )
-            }
-        }
-        if (local.loopMode == LoopMode.N_TIMES) {
-            Spacer(Modifier.height(6.dp))
-            NumberField(
-                label = "重复次数",
-                value = local.loopCount.toLong(),
-                suffix = "次",
-                min = 1,
-                max = 100000,
-                modifier = Modifier.fillMaxWidth(),
-                onChange = { update(local.copy(loopCount = it.toInt())) }
-            )
-        }
-
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "步骤 · ${local.steps.size}",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        if (local.steps.isEmpty()) {
-            Text(
-                "还没有步骤，在下面选一个添加",
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 8.dp)
-            )
-        } else {
-            LazyColumn(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 230.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                itemsIndexed(local.steps) { index, step ->
-                    Column {
-                        StepRow(
-                            index = index,
-                            step = step,
-                            expanded = expandedStep == step.id,
-                            onToggle = { expandedStep = if (expandedStep == step.id) null else step.id },
-                            onEnabled = { update(local.replaceStep(step.id) { it.copy(enabled = !it.enabled) }) },
-                            onUp = { update(local.moveStep(index, -1)) },
-                            onDown = { update(local.moveStep(index, 1)) },
-                            onDelete = {
-                                update(local.copy(steps = local.steps.filterIndexed { i, _ -> i != index }))
-                                expandedStep = null
+            item {
+                Column {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("循环", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        LoopMode.entries.forEach { m ->
+                            FilterChip(
+                                selected = local.loopMode == m,
+                                onClick = { update(local.copy(loopMode = m)) },
+                                label = { Text(m.label, fontSize = 11.sp) }
+                            )
+                        }
+                    }
+                    if (local.loopMode == LoopMode.N_TIMES) {
+                        Spacer(Modifier.height(6.dp))
+                        NumberStepper(
+                            label = "重复次数",
+                            value = local.loopCount.toLong(),
+                            suffix = "次",
+                            min = 1,
+                            max = 100000,
+                            step = 1,
+                            modifier = Modifier.fillMaxWidth(),
+                            onChange = { update(local.copy(loopCount = it.toInt())) },
+                            onExact = {
+                                onNumberRequest(
+                                    local.id, null, "loopCount", local.loopCount.toLong(), 1L, 100000L
+                                )
                             }
                         )
-                        if (expandedStep == step.id) {
-                            StepParamsEditor(step, onEditText = { field ->
+                    }
+                }
+            }
+
+            item {
+                Text(
+                    "步骤 · ${local.steps.size}",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            if (local.steps.isEmpty()) {
+                item {
+                    Text(
+                        "还没有步骤，在下面选一个添加",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 8.dp)
+                    )
+                }
+            }
+
+            itemsIndexed(local.steps) { index, step ->
+                Column {
+                    StepRow(
+                        index = index,
+                        step = step,
+                        expanded = expandedStep == step.id,
+                        onToggle = { expandedStep = if (expandedStep == step.id) null else step.id },
+                        onEnabled = { update(local.replaceStep(step.id) { it.copy(enabled = !it.enabled) }) },
+                        onUp = { update(local.moveStep(index, -1)) },
+                        onDown = { update(local.moveStep(index, 1)) },
+                        onDelete = {
+                            update(local.copy(steps = local.steps.filterIndexed { i, _ -> i != index }))
+                            expandedStep = null
+                        }
+                    )
+                    if (expandedStep == step.id) {
+                        StepParamsEditor(
+                            step = step,
+                            onEditText = { field ->
                                 onTextRequest(local.id, step.id, field)
-                            }) { newStep ->
-                                update(local.replaceStep(step.id) { newStep })
+                            },
+                            onEditNumber = { field, value, min, max ->
+                                onNumberRequest(local.id, step.id, field, value, min, max)
                             }
+                        ) { newStep ->
+                            update(local.replaceStep(step.id) { newStep })
                         }
                     }
                 }
             }
-        }
 
-        Spacer(Modifier.height(8.dp))
-        Text("添加步骤", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        FlowChips(
-            StepType.entries.toList(),
-            label = { it.label },
-            onPick = { type ->
-                val s = defaultStep(type).copy(id = UUID.randomUUID().toString())
-                update(local.copy(steps = local.steps + s))
-                expandedStep = s.id
+            item {
+                Column {
+                    Text("添加步骤", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        MiniButton("◎ 准星取点", onCrosshair)
+                        MiniButton("● 录制", onRecord)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    FlowChips(
+                        StepType.entries.toList(),
+                        label = { it.label },
+                        onPick = { type ->
+                            val s = defaultStep(type).copy(id = UUID.randomUUID().toString())
+                            update(local.copy(steps = local.steps + s))
+                            expandedStep = s.id
+                        }
+                    )
+                }
             }
-        )
+        }
     }
 }
 
@@ -545,6 +597,7 @@ private fun StepRow(
 private fun StepParamsEditor(
     step: Step,
     onEditText: (field: String) -> Unit = {},
+    onEditNumber: (field: String, value: Long, min: Long, max: Long) -> Unit = { _, _, _, _ -> },
     onChange: (Step) -> Unit
 ) {
     val p = step.params
@@ -558,9 +611,17 @@ private fun StepParamsEditor(
                 RatioSlider("X 坐标", p.x) { v -> onChange(step.copy(params = p.copy(x = v))) }
                 RatioSlider("Y 坐标", p.y) { v -> onChange(step.copy(params = p.copy(y = v))) }
                 if (step.type == StepType.LONG_PRESS) {
-                    NumberField(
-                        "长按时长", p.holdMs, "ms", 100, 60000, Modifier.fillMaxWidth()
-                    ) { onChange(step.copy(params = p.copy(holdMs = it))) }
+                    NumberStepper(
+                        label = "长按时长",
+                        value = p.holdMs,
+                        suffix = "ms",
+                        min = 100,
+                        max = 60000,
+                        step = 100,
+                        modifier = Modifier.fillMaxWidth(),
+                        onChange = { onChange(step.copy(params = p.copy(holdMs = it))) },
+                        onExact = { onEditNumber("holdMs", p.holdMs, 100L, 60000L) }
+                    )
                 }
             }
 
@@ -569,15 +630,31 @@ private fun StepParamsEditor(
                 RatioSlider("起点 Y", p.y) { v -> onChange(step.copy(params = p.copy(y = v))) }
                 RatioSlider("终点 X", p.x2) { v -> onChange(step.copy(params = p.copy(x2 = v))) }
                 RatioSlider("终点 Y", p.y2) { v -> onChange(step.copy(params = p.copy(y2 = v))) }
-                NumberField(
-                    "滑动时长", p.durationMs, "ms", 50, 60000, Modifier.fillMaxWidth()
-                ) { onChange(step.copy(params = p.copy(durationMs = it))) }
+                NumberStepper(
+                    label = "滑动时长",
+                    value = p.durationMs,
+                    suffix = "ms",
+                    min = 50,
+                    max = 60000,
+                    step = 50,
+                    modifier = Modifier.fillMaxWidth(),
+                    onChange = { onChange(step.copy(params = p.copy(durationMs = it))) },
+                    onExact = { onEditNumber("durationMs", p.durationMs, 50L, 60000L) }
+                )
             }
 
             StepType.WAIT -> {
-                NumberField(
-                    "等待时长", p.durationMs, "ms", 0, 600000, Modifier.fillMaxWidth()
-                ) { onChange(step.copy(params = p.copy(durationMs = it))) }
+                NumberStepper(
+                    label = "等待时长",
+                    value = p.durationMs,
+                    suffix = "ms",
+                    min = 0,
+                    max = 600000,
+                    step = 100,
+                    modifier = Modifier.fillMaxWidth(),
+                    onChange = { onChange(step.copy(params = p.copy(durationMs = it))) },
+                    onExact = { onEditNumber("durationMs", p.durationMs, 0L, 600000L) }
+                )
             }
 
             StepType.LAUNCH_APP -> {
@@ -609,20 +686,52 @@ private fun StepParamsEditor(
             }
         }
         Spacer(Modifier.height(4.dp))
-        NumberField("前置延迟", step.delayBeforeMs, "ms", 0, 600000, Modifier.fillMaxWidth()) {
-            onChange(step.copy(delayBeforeMs = it))
-        }
+        NumberStepper(
+            label = "前置延迟",
+            value = step.delayBeforeMs,
+            suffix = "ms",
+            min = 0,
+            max = 600000,
+            step = 100,
+            modifier = Modifier.fillMaxWidth(),
+            onChange = { onChange(step.copy(delayBeforeMs = it)) },
+            onExact = { onEditNumber("delayBeforeMs", step.delayBeforeMs, 0L, 600000L) }
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            NumberField(
-                "重复", step.repeatCount.toLong(), "次", 1, 100000, Modifier.weight(1f)
-            ) { onChange(step.copy(repeatCount = it.toInt())) }
-            NumberField(
-                "间隔", step.repeatIntervalMs, "ms", 0, 600000, Modifier.weight(1f)
-            ) { onChange(step.copy(repeatIntervalMs = it)) }
+            NumberStepper(
+                label = "重复",
+                value = step.repeatCount.toLong(),
+                suffix = "次",
+                min = 1,
+                max = 100000,
+                step = 1,
+                modifier = Modifier.weight(1f),
+                onChange = { onChange(step.copy(repeatCount = it.toInt())) },
+                onExact = { onEditNumber("repeatCount", step.repeatCount.toLong(), 1L, 100000L) }
+            )
+            NumberStepper(
+                label = "间隔",
+                value = step.repeatIntervalMs,
+                suffix = "ms",
+                min = 0,
+                max = 600000,
+                step = 50,
+                modifier = Modifier.weight(1f),
+                onChange = { onChange(step.copy(repeatIntervalMs = it)) },
+                onExact = { onEditNumber("repeatIntervalMs", step.repeatIntervalMs, 0L, 600000L) }
+            )
         }
-        NumberField("随机抖动", step.jitterMs, "ms", 0, 60000, Modifier.fillMaxWidth()) {
-            onChange(step.copy(jitterMs = it))
-        }
+        NumberStepper(
+            label = "随机抖动",
+            value = step.jitterMs,
+            suffix = "ms",
+            min = 0,
+            max = 60000,
+            step = 10,
+            modifier = Modifier.fillMaxWidth(),
+            onChange = { onChange(step.copy(jitterMs = it)) },
+            onExact = { onEditNumber("jitterMs", step.jitterMs, 0L, 60000L) }
+        )
     }
 }
 

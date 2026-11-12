@@ -15,8 +15,10 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.autopass.app.AutoPassApp
+import com.autopass.app.MainActivity
 import com.autopass.app.model.Flow
 import com.autopass.app.model.LoopMode
+import com.autopass.app.model.RunRecord
 import com.autopass.app.model.Step
 import com.autopass.app.model.StepParams
 import com.autopass.app.model.StepType
@@ -26,6 +28,7 @@ import com.autopass.app.ui.AutoPassTheme
 import com.autopass.app.ui.CollapsedBar
 import com.autopass.app.ui.DeleteConfirm
 import com.autopass.app.ui.ManagerEditor
+import com.autopass.app.ui.ManagerRuns
 import com.autopass.app.ui.ManagerScreen
 import com.autopass.app.util.Permissions
 import kotlinx.coroutines.CoroutineScope
@@ -54,6 +57,7 @@ class FloatingManager(
 
     // Compose 状态
     private var flows by mutableStateOf<List<Flow>>(emptyList())
+    private var runs by mutableStateOf<List<RunRecord>>(emptyList())
     private var serviceOn by mutableStateOf(false)
     private var recording by mutableStateOf(false)
 
@@ -62,9 +66,11 @@ class FloatingManager(
     private var editingId by mutableStateOf<String?>(null)
     private var collapsed by mutableStateOf(false)
     private var deleting by mutableStateOf<Flow?>(null)
+    private var showRuns by mutableStateOf(false)
 
     init {
         scope.launch { store.flows.collect { flows = it } }
+        scope.launch { store.runs.collect { runs = it } }
         scope.launch { A11yService.status.collect { serviceOn = it == ServiceStatus.ENABLED } }
         scope.launch { A11yService.isRecording.collect { recording = it } }
 
@@ -116,6 +122,12 @@ class FloatingManager(
                                 deleting = null
                             }
                         )
+                    } else if (showRuns) {
+                        ManagerRuns(
+                            runs = runs,
+                            onBack = { showRuns = false },
+                            onClear = { store.clearRuns() }
+                        )
                     } else if (editingFlow != null) {
                         ManagerEditor(
                             flow = editingFlow,
@@ -130,7 +142,12 @@ class FloatingManager(
                             },
                             onChange = { f -> store.upsertFlow(f) },
                             onRename = { f -> requestRename(f) },
-                            onTextRequest = { flowId, stepId, field -> requestText(flowId, stepId, field) }
+                            onTextRequest = { flowId, stepId, field -> requestText(flowId, stepId, field) },
+                            onNumberRequest = { flowId, stepId, field, value, min, max ->
+                                requestNumber(flowId, stepId, field, value, min, max)
+                            },
+                            onCrosshair = { openCrosshair() },
+                            onRecord = { toggleRecord() }
                         )
                     } else {
                         ManagerScreen(
@@ -167,6 +184,9 @@ class FloatingManager(
                             },
                             onRecord = { toggleRecord() },
                             onCrosshair = { openCrosshair() },
+                            onOpenRuns = { showRuns = true },
+                            onExport = { requestFileAction(MainActivity.EXTRA_EXPORT) },
+                            onImport = { requestFileAction(MainActivity.EXTRA_IMPORT) },
                             onOpenFull = { openFullApp() },
                             onOpenAccessibility = { Permissions.openAccessibilitySettings(context) },
                             onOpenOverlay = { Permissions.openOverlaySettings(context) },
@@ -197,14 +217,17 @@ class FloatingManager(
         }
     }
 
-    fun hide() {
-        val v = view ?: return
+    fun hide(reset: Boolean = true) {
+        val v = view
         view = null
         params = null
-        editingId = null
-        deleting = null
-        collapsed = false
-        runCatching { wm.removeView(v) }
+        if (reset) {
+            editingId = null
+            deleting = null
+            collapsed = false
+            showRuns = false
+        }
+        if (v != null) runCatching { wm.removeView(v) }
     }
 
     private fun applyCollapsed(value: Boolean) {
@@ -367,6 +390,49 @@ class FloatingManager(
         if (stepId != null) {
             intent.putExtra(com.autopass.app.MainActivity.EXTRA_TEXT_STEP, stepId)
         }
+        runCatching { context.startActivity(intent) }
+    }
+
+    /**
+     * 数字精确输入：悬浮层没有键盘焦点，只能回前台 Activity 弹原生数字框。
+     * 悬浮层里的「− / +」微调不经过这里。
+     */
+    private fun requestNumber(
+        flowId: String,
+        stepId: String?,
+        field: String,
+        value: Long,
+        min: Long,
+        max: Long
+    ) {
+        com.autopass.app.MainActivity.wantForeground = true
+        val intent = Intent(context, com.autopass.app.MainActivity::class.java)
+            .addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
+            .putExtra(com.autopass.app.MainActivity.EXTRA_NUMBER_FLOW, flowId)
+            .putExtra(com.autopass.app.MainActivity.EXTRA_NUMBER_FIELD, field)
+            .putExtra(com.autopass.app.MainActivity.EXTRA_NUMBER_VALUE, value)
+            .putExtra(com.autopass.app.MainActivity.EXTRA_NUMBER_MIN, min)
+            .putExtra(com.autopass.app.MainActivity.EXTRA_NUMBER_MAX, max)
+        if (stepId != null) {
+            intent.putExtra(com.autopass.app.MainActivity.EXTRA_NUMBER_STEP, stepId)
+        }
+        runCatching { context.startActivity(intent) }
+    }
+
+    /** 导入 / 导出：文件选择器必须由 Activity 发起，所以同样回前台处理 */
+    private fun requestFileAction(extra: String) {
+        com.autopass.app.MainActivity.wantForeground = true
+        val intent = Intent(context, com.autopass.app.MainActivity::class.java)
+            .addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
+            .putExtra(extra, true)
         runCatching { context.startActivity(intent) }
     }
 }

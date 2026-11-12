@@ -47,7 +47,9 @@ class FloatingService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     fun showPanel() = manager?.show() ?: Unit
-    fun hidePanel() = manager?.hide() ?: Unit
+
+    /** reset=false 时保留「正在编辑哪个流程」等状态，回前台处理完输入后还能回到原界面 */
+    fun hidePanel(reset: Boolean = true) = manager?.hide(reset) ?: Unit
 
     private fun buildNotification(): Notification =
         NotificationCompat.Builder(this, AutoPassApp.CHANNEL_FLOAT)

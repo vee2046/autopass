@@ -1,6 +1,7 @@
 package com.autopass.app.ui
 
 import android.os.Build
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,8 +12,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -29,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 private val LightColors = lightColorScheme(
     primary = Color(0xFF2E5BFF),
@@ -134,6 +141,58 @@ fun NumberField(
         singleLine = true,
         modifier = modifier
     )
+}
+
+/**
+ * 悬浮层专用的数字步进器。
+ *
+ * 悬浮面板挂在系统窗口上，拿不到输入法焦点，文字输入框在部分 ROM 上根本弹不出键盘。
+ * 所以改成「− / + 微调 + 点数值精确输入」：
+ * - 「− / +」完全在悬浮层内完成，不需要键盘；
+ * - 点数值会回前台 Activity 弹原生数字输入框（见 MainActivity 的 EXTRA_NUMBER_*）。
+ */
+@Composable
+fun NumberStepper(
+    label: String,
+    value: Long,
+    suffix: String = "ms",
+    min: Long = 0,
+    max: Long = 600000,
+    step: Long = 100,
+    modifier: Modifier = Modifier,
+    onChange: (Long) -> Unit,
+    onExact: (() -> Unit)? = null
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "$value $suffix",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = if (onExact != null) {
+                    Modifier.clickable { onExact() }
+                } else {
+                    Modifier
+                }
+            )
+        }
+        IconButton(
+            onClick = { onChange((value - step).coerceIn(min, max)) },
+            modifier = Modifier.size(28.dp)
+        ) {
+            Icon(Icons.Default.Remove, "减少", Modifier.size(15.dp))
+        }
+        IconButton(
+            onClick = { onChange((value + step).coerceIn(min, max)) },
+            modifier = Modifier.size(28.dp)
+        ) {
+            Icon(Icons.Default.Add, "增加", Modifier.size(15.dp))
+        }
+    }
 }
 
 /** 状态标记 */
