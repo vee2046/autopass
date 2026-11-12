@@ -2,11 +2,10 @@
 
 package com.autopass.app.ui
 
-import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
-import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,7 +27,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,7 +34,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.autopass.app.data.Settings as AppSettings
+import com.autopass.app.util.Permissions
 
 @Composable
 fun SettingsScreen(
@@ -50,47 +50,33 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     var batteryIgnored by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
+    var notificationsOn by remember { mutableStateOf(Permissions.isNotificationEnabled(context)) }
+
+    // 从系统设置返回时刷新权限状态
+    LifecycleResumeEffect(Unit) {
         batteryIgnored = runCatching {
             context.getSystemService(PowerManager::class.java)
                 ?.isIgnoringBatteryOptimizations(context.packageName) == true
         }.getOrDefault(false)
+        notificationsOn = Permissions.isNotificationEnabled(context)
+        onPauseOrDispose { }
     }
 
-    fun openAccessibilitySettings() {
-        runCatching {
-            context.startActivity(
-                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
+    // Android 13+ 通知需要运行时授权；拒绝后引导到系统通知设置页
+    val notificationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        notificationsOn = granted || Permissions.isNotificationEnabled(context)
+        if (!notificationsOn) {
+            Permissions.openNotificationSettings(context)
         }
     }
 
-    fun openOverlaySettings() {
-        runCatching {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
-                context.startActivity(
-                    Intent(
-                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                        Uri.parse("package:${context.packageName}")
-                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
-            } else {
-                context.startActivity(
-                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-                        .setData(Uri.parse("package:${context.packageName}"))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
-            }
-        }
-    }
-
-    fun openAppDetails() {
-        runCatching {
-            context.startActivity(
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-                    .setData(Uri.parse("package:${context.packageName}"))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
+    fun requestNotification() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            notificationLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            Permissions.openNotificationSettings(context)
         }
     }
 
@@ -117,29 +103,45 @@ fun SettingsScreen(
             SectionCard("权限状态") {
                 PermissionRow(
                     title = "无障碍服务",
-                    description = "用于模拟点击、长按与滑动，必需",
+                    description = "用于模拟点击、长按与滑动，必需。跳转后在列表里找到 AutoPass 开启。",
                     ok = serviceEnabled,
-                    onOpen = { openAccessibilitySettings() }
+                    onOpen = { Permissions.openAccessibilitySettings(context) }
                 )
                 PermissionRow(
                     title = "悬浮窗",
                     description = "用于运行控制条与准星取点，必需",
                     ok = overlayGranted,
-                    onOpen = { openOverlaySettings() }
+                    onOpen = { Permissions.openOverlaySettings(context) }
+                )
+                PermissionRow(
+                    title = "通知",
+                    description = "运行结束提醒，可选",
+                    ok = notificationsOn,
+                    onOpen = { requestNotification() },
+                    secondaryText = "通知设置",
+                    onSecondary = { Permissions.openNotificationSettings(context) }
                 )
                 PermissionRow(
                     title = "电池优化",
                     description = "建议设为「不优化」，否则长任务可能被系统杀死",
                     ok = batteryIgnored,
-                    onOpen = { openAppDetails() }
+                    onOpen = { Permissions.openBatteryOptimizationSettings(context) },
+                    secondaryText = "应用详情页",
+                    onSecondary = { Permissions.openAppDetails(context) }
                 )
-                if (Build.VERSION.SDK_INT >= 35) {
-                    Text(
-                        "侧载安装提示：如果无障碍开关是灰色的，请在「应用详情 → 右上角 ⋮ → 允许受限设置」打开后重试。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                if (Build.VERSION.SDK_INT >= 35 && !serviceEnabled) {
+                    PermissionRow(
+                        title = "受限设置",
+                        description = "侧载安装后无障碍开关可能是灰的。点此进应用详情页，右上角 ⋮ → 允许受限设置。",
+                        ok = false,
+                        onOpen = { Permissions.openAppDetails(context) }
                     )
                 }
+                Text(
+                    "所有权限都需要在系统设置里手动开启，AutoPass 不会也不能代替你操作。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             SectionCard("执行参数") {

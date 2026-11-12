@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -151,7 +152,9 @@ fun PermissionRow(
     title: String,
     description: String,
     ok: Boolean,
-    onOpen: () -> Unit
+    onOpen: () -> Unit,
+    secondaryText: String? = null,
+    onSecondary: (() -> Unit)? = null
 ) {
     Row(
         Modifier.fillMaxWidth(),
@@ -169,7 +172,17 @@ fun PermissionRow(
         if (ok) {
             StatusDot(true)
         } else {
-            TextButton(onClick = onOpen) { Text("去开启") }
+            Column(horizontalAlignment = Alignment.End) {
+                TextButton(onClick = onOpen) { Text("去开启") }
+                if (secondaryText != null && onSecondary != null) {
+                    TextButton(
+                        onClick = onSecondary,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                    ) {
+                        Text(secondaryText, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
         }
     }
 }

@@ -173,4 +173,9 @@ class Settings(context: Context) {
     var gestureGapMs: Long
         get() = prefs.getLong("gesture_gap", 60L)
         set(v) = prefs.edit().putLong("gesture_gap", v).apply()
+
+    /** 是否已经问过一次通知权限，避免反复打扰 */
+    var notifAsked: Boolean
+        get() = prefs.getBoolean("notif_asked", false)
+        set(v) = prefs.edit().putBoolean("notif_asked", v).apply()
 }

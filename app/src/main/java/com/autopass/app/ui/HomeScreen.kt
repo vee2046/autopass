@@ -66,6 +66,8 @@ fun HomeScreen(
     onQuickClicker: () -> Unit,
     onOpenRuns: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenAccessibility: () -> Unit,
+    onOpenOverlay: () -> Unit,
     onDeleteFlow: (Flow) -> Unit,
     onDuplicateFlow: (Flow) -> Unit,
     onToggleFavorite: (Flow) -> Unit
@@ -113,11 +115,22 @@ fun HomeScreen(
                                 buildString {
                                     if (!serviceEnabled) append("· 无障碍服务：用于模拟点击与滑动\n")
                                     if (!overlayGranted) append("· 悬浮窗：用于控制运行与录制\n")
-                                    append("在「设置 → 权限」里按提示开启即可。")
+                                    append("点下面的按钮直接跳到对应的系统设置页。")
                                 },
                                 style = MaterialTheme.typography.bodySmall
                             )
-                            TextButton(onClick = onOpenSettings) { Text("去设置") }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (!serviceEnabled) {
+                                    TextButton(onClick = onOpenAccessibility) { Text("开无障碍") }
+                                }
+                                if (!overlayGranted) {
+                                    TextButton(onClick = onOpenOverlay) { Text("开悬浮窗") }
+                                }
+                                TextButton(onClick = onOpenSettings) { Text("全部设置") }
+                            }
                         }
                     }
                 }

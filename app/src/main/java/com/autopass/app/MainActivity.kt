@@ -1,6 +1,7 @@
 package com.autopass.app
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -26,6 +27,7 @@ import com.autopass.app.model.StepParams
 import com.autopass.app.model.StepType
 import com.autopass.app.overlay.CrossMode
 import com.autopass.app.overlay.OverlayHub
+import com.autopass.app.util.Permissions
 import com.autopass.app.service.A11yService
 import com.autopass.app.service.ServiceStatus
 import com.autopass.app.ui.AutoPassTheme
@@ -92,6 +94,12 @@ private fun AppRoot(launchFlowId: MutableStateFlow<String?>) {
     var swipeStart by remember { mutableStateOf<Pair<Float, Float>?>(null) }
 
     fun toast(msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+
+    val notificationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted) toast("未授权通知，任务结束时不会提醒")
+    }
 
     fun refreshPermissions() {
         overlayGranted = overlay.canDraw
@@ -205,6 +213,13 @@ private fun AppRoot(launchFlowId: MutableStateFlow<String?>) {
             route = Route.Settings
             return
         }
+        // 第一次运行时顺带申请通知权限（仅一次，拒绝后不再打扰）
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !settings.notifAsked && !Permissions.isNotificationEnabled(ctx)
+        ) {
+            settings.notifAsked = true
+            notificationLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
         store.upsertFlow(flow)
         A11yService.instance?.startRun(flow)
         overlay.showRunPanel()
@@ -266,6 +281,8 @@ private fun AppRoot(launchFlowId: MutableStateFlow<String?>) {
             },
             onOpenRuns = { route = Route.Runs },
             onOpenSettings = { route = Route.Settings },
+            onOpenAccessibility = { Permissions.openAccessibilitySettings(ctx) },
+            onOpenOverlay = { Permissions.openOverlaySettings(ctx) },
             onDeleteFlow = { store.deleteFlow(it.id) },
             onDuplicateFlow = { store.duplicateFlow(it.id) },
             onToggleFavorite = { store.toggleFavorite(it.id) }
