@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">AutoPass</string>
+    <string name="accessibility_description">AutoPass 使用无障碍服务来在你手动开启后模拟点击、长按和滑动，并回放你录制或手动定义的自动操作流程。所有数据仅保存在本机，不联网、不上传。</string>
+</resources>
