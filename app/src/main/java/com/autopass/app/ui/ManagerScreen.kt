@@ -18,11 +18,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -32,10 +34,14 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Button
@@ -60,6 +66,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -95,7 +102,8 @@ fun ManagerScreen(
     onOpenFull: () -> Unit,
     onOpenAccessibility: () -> Unit,
     onOpenOverlay: () -> Unit,
-    onCollapse: () -> Unit
+    onClose: () -> Unit,
+    onDrag: (Float, Float) -> Unit
 ) {
     Column(
         Modifier
@@ -105,8 +113,15 @@ fun ManagerScreen(
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
             .padding(12.dp)
     ) {
-        // 标题栏
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // 标题栏：按住拖动整个悬浮窗
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .pointerInput(Unit) {
+                    detectDragGestures { _, amount -> onDrag(amount.x, amount.y) }
+                }
+        ) {
             Icon(Icons.Default.Fullscreen, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(6.dp))
             Text(
@@ -121,8 +136,8 @@ fun ManagerScreen(
             IconButton(onClick = onOpenFull, modifier = Modifier.size(32.dp)) {
                 Icon(Icons.Default.Settings, "完整界面", Modifier.size(18.dp))
             }
-            IconButton(onClick = onCollapse, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Default.KeyboardArrowDown, "收起", Modifier.size(20.dp))
+            IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Default.Close, "关闭悬浮窗", Modifier.size(20.dp))
             }
         }
 
@@ -194,37 +209,125 @@ fun ManagerScreen(
     }
 }
 
-/** 折叠状态下的窄条 */
+/**
+ * 运行态悬浮条（简化版界面）。
+ *
+ * 脚本只有「运行 / 停止」两个状态，全部用图标按钮：
+ * ▶ 运行（暂停中 = 恢复） / ⏹ 停止 / 👁 指针显隐 / ⤢ 切换到全功能面板。
+ * 整条可拖动。
+ */
 @Composable
-fun CollapsedBar(
-    onExpand: () -> Unit,
-    onRecord: () -> Unit,
-    onCrosshair: () -> Unit,
-    onClose: () -> Unit
+fun FloatingRunBar(
+    flowName: String,
+    paused: Boolean,
+    pointerOn: Boolean,
+    progressLine: String?,
+    onRun: () -> Unit,
+    onStop: () -> Unit,
+    onTogglePointer: () -> Unit,
+    onSwitchFull: () -> Unit,
+    onDrag: (Float, Float) -> Unit
 ) {
     Column(
         Modifier
-            .width(64.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
             .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
-            .padding(6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp))
+            .pointerInput(Unit) {
+                detectDragGestures { _, amount -> onDrag(amount.x, amount.y) }
+            }
+            .padding(horizontal = 8.dp, vertical = 4.dp)
     ) {
-        IconButton(onClick = onExpand, modifier = Modifier.size(34.dp)) {
-            Icon(Icons.Default.KeyboardArrowUp, "展开", Modifier.size(20.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    flowName,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    if (paused) "已暂停" else (progressLine ?: "运行中"),
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+            // ▶ 运行：暂停中变恢复；运行中禁用
+            IconButton(
+                onClick = onRun,
+                enabled = paused,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Icon(
+                    Icons.Default.PlayArrow, "运行", Modifier.size(22.dp),
+                    tint = if (paused) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+                )
+            }
+            // ⏹ 停止
+            IconButton(onClick = onStop, modifier = Modifier.size(40.dp)) {
+                Icon(
+                    Icons.Default.Stop, "停止", Modifier.size(22.dp),
+                    tint = MaterialTheme.colorScheme.error
+                )
+            }
+            // 👁 指针显隐
+            IconButton(onClick = onTogglePointer, modifier = Modifier.size(40.dp)) {
+                Icon(
+                    if (pointerOn) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                    if (pointerOn) "隐藏指针" else "显示指针",
+                    Modifier.size(20.dp)
+                )
+            }
+            // ⤢ 切换到全功能面板
+            IconButton(onClick = onSwitchFull, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Default.OpenInFull, "切换到全功能面板", Modifier.size(18.dp))
+            }
         }
-        IconButton(onClick = onRecord, modifier = Modifier.size(34.dp)) {
+    }
+}
+
+/** 录制态悬浮条：已录步数 / 准星取点 / 完成录制。整条可拖动 */
+@Composable
+fun FloatingRecordBar(
+    recorded: Int,
+    onCrosshair: () -> Unit,
+    onDone: () -> Unit,
+    onDrag: (Float, Float) -> Unit
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp))
+            .pointerInput(Unit) {
+                detectDragGestures { _, amount -> onDrag(amount.x, amount.y) }
+            }
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
-                Icons.Default.FiberManualRecord, "录制", Modifier.size(16.dp),
+                Icons.Default.FiberManualRecord, null, Modifier.size(14.dp),
                 tint = MaterialTheme.colorScheme.error
             )
-        }
-        IconButton(onClick = onCrosshair, modifier = Modifier.size(34.dp)) {
-            Icon(Icons.Default.MyLocation, "准星", Modifier.size(16.dp))
-        }
-        IconButton(onClick = onClose, modifier = Modifier.size(34.dp)) {
-            Icon(Icons.Default.Delete, "关闭", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(6.dp))
+            Column(Modifier.weight(1f)) {
+                Text("录制中", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text("已录 $recorded 步", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            IconButton(onClick = onCrosshair, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Default.MyLocation, "准星取点", Modifier.size(20.dp))
+            }
+            IconButton(onClick = onDone, modifier = Modifier.size(40.dp)) {
+                Icon(
+                    Icons.Default.Check, "完成录制", Modifier.size(22.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
         }
     }
 }

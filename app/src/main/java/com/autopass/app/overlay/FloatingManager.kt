@@ -23,10 +23,13 @@ import com.autopass.app.model.Step
 import com.autopass.app.model.StepParams
 import com.autopass.app.model.StepType
 import com.autopass.app.service.A11yService
+import com.autopass.app.service.RunProgress
+import com.autopass.app.service.RunState
 import com.autopass.app.service.ServiceStatus
 import com.autopass.app.ui.AutoPassTheme
-import com.autopass.app.ui.CollapsedBar
 import com.autopass.app.ui.DeleteConfirm
+import com.autopass.app.ui.FloatingRecordBar
+import com.autopass.app.ui.FloatingRunBar
 import com.autopass.app.ui.ManagerEditor
 import com.autopass.app.ui.ManagerRuns
 import com.autopass.app.ui.ManagerScreen
@@ -38,10 +41,16 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 /**
- * 悬浮管理器：把 Compose 界面挂进系统窗口，让用户在任意应用上直接管理流程。
+ * 悬浮管理器：App 退到后台后，由这一个悬浮窗口接管。
  *
- * - App 启动后退到后台，这个窗口就是主界面
- * - 列表 / 新建 / 编辑 / 删除 / 复制 / 收藏 / 运行 全在这里完成
+ * 两态设计（用户约定）：
+ * - 脚本运行中 → 简化版悬浮条：运行 ▶ / 停止 ⏹ / 指针显隐 👁 / 切换到全功能面板 ⤢
+ * - 脚本未运行 → 全功能悬浮面板：列表 / 新建 / 编辑 / 删除 / 复制 / 收藏 / 运行历史 / 导入导出
+ * - 录制中 → 录制条：已录步数 / 准星取点 / 完成录制
+ *
+ * 窗口整体可拖动（全功能面板拖标题栏，悬浮条拖任意空白处）。
+ * 可见性由 [refresh] 统一裁决：App 在前台时隐藏（主界面就是完整界面），
+ * 退到后台 / 运行中 / 录制中时显示，用户 ✕ 关闭后保持关闭。
  */
 class FloatingManager(
     private val context: Context,
@@ -51,6 +60,7 @@ class FloatingManager(
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
     private val store = (context.applicationContext as AutoPassApp).store
+    private val settings = (context.applicationContext as AutoPassApp).settings
 
     private var view: ComposeView? = null
     private var params: WindowManager.LayoutParams? = null
@@ -60,39 +70,109 @@ class FloatingManager(
     private var runs by mutableStateOf<List<RunRecord>>(emptyList())
     private var serviceOn by mutableStateOf(false)
     private var recording by mutableStateOf(false)
+    private var recordedCount by mutableStateOf(0)
+    private var runState by mutableStateOf(RunState.IDLE)
+    private var progress by mutableStateOf<RunProgress?>(null)
 
     // 只记住「正在编辑哪个流程」，具体内容永远从 store 里取最新的一份，
     // 避免编辑器里的改动被外部（准星取点 / 录制追加步骤）用旧快照覆盖。
     private var editingId by mutableStateOf<String?>(null)
-    private var collapsed by mutableStateOf(false)
     private var deleting by mutableStateOf<Flow?>(null)
     private var showRuns by mutableStateOf(false)
 
+    /** 运行简化条的指针显隐状态（镜像 settings.showStepMarker） */
+    private var pointerOn by mutableStateOf(true)
+
+    /** 运行中用户手动切到全功能面板（运行结束自动回到简化条） */
+    private var fullDuringRun by mutableStateOf(false)
+
+    /** 悬浮窗被关闭：用户 ✕，或 App 正在前台。由 refresh() 统一裁决可见性 */
+    private var dismissed by mutableStateOf(true)
+
+    /** 简化条上 ▶ 要运行的流程（最近一次运行/点过的流程） */
+    private var currentFlowId by mutableStateOf<String?>(null)
+
     init {
+        pointerOn = settings.showStepMarker
         scope.launch { store.flows.collect { flows = it } }
         scope.launch { store.runs.collect { runs = it } }
         scope.launch { A11yService.status.collect { serviceOn = it == ServiceStatus.ENABLED } }
-        scope.launch { A11yService.isRecording.collect { recording = it } }
+        scope.launch { A11yService.runState.collect { s ->
+            runState = s
+            if (s == RunState.IDLE) fullDuringRun = false
+            refresh()
+        } }
+        scope.launch { A11yService.progress.collect { progress = it } }
+        scope.launch { A11yService.recordedSteps.collect { recordedCount = it.size } }
 
-        // 录制结束 → 把录到的步骤并入当前正在编辑的流程。
+        // 录制状态 → 切录制条；录制结束 → 把录到的步骤并入当前正在编辑的流程。
         // 只在悬浮面板可见时消费；面板隐藏（用户进了完整界面）时留给完整界面处理，避免两边都拿一份。
         scope.launch {
             var wasRecording = false
             A11yService.isRecording.collect { rec ->
+                recording = rec
                 if (wasRecording && !rec && view != null) {
                     val steps = A11yService.takeRecordedSteps()
                     if (steps.isNotEmpty()) addSteps(steps, "录制流程")
                 }
                 wasRecording = rec
+                refresh()
             }
         }
+    }
+
+    // ------------------------------------------------------------------
+    // 可见性裁决
+    // ------------------------------------------------------------------
+
+    /** 显示悬浮窗（App 退后台 / 开始运行 / 打开面板） */
+    fun showPanel() {
+        dismissed = false
+        refresh()
+    }
+
+    /** 隐藏悬浮窗。reset=true 时同时清掉编辑/删除/历史等子页面状态 */
+    fun hidePanel(reset: Boolean = true) {
+        dismissed = true
+        if (reset) resetSubState()
+        refresh()
+    }
+
+    /** 用户点 ✕ 关闭：回到全功能面板的初始状态 */
+    private fun closePanel() {
+        dismissed = true
+        resetSubState()
+        refresh()
+    }
+
+    private fun resetSubState() {
+        editingId = null
+        deleting = null
+        showRuns = false
+        fullDuringRun = false
+    }
+
+    /**
+     * 可见性总规则：
+     * - 运行 / 录制中 → 只要没被用户关掉就显示（简化条 / 录制条，App 前台也显示，方便随时停）
+     * - 空闲 → App 退到后台才显示全功能面板（主界面就是完整界面，不悬浮）
+     */
+    private fun refresh() {
+        val running = runState == RunState.RUNNING || runState == RunState.PAUSED
+        val want = when {
+            recording -> !dismissed
+            running -> !dismissed
+            else -> !dismissed && !MainActivity.isForeground
+        }
+        if (want) attach() else detach()
+        syncWidth()
     }
 
     // ------------------------------------------------------------------
     // 窗口
     // ------------------------------------------------------------------
 
-    fun show() {
+    private fun attach() {
         if (view != null) return
         if (!Settings.canDrawOverlays(context)) return
 
@@ -106,15 +186,31 @@ class FloatingManager(
                 AutoPassTheme {
                     // 正在编辑的流程：从 store 取最新版本
                     val editingFlow = editingId?.let { id -> flows.firstOrNull { it.id == id } }
-                    if (collapsed) {
-                        CollapsedBar(
-                            onExpand = { applyCollapsed(false) },
-                            onRecord = { toggleRecord() },
+                    val running = runState == RunState.RUNNING || runState == RunState.PAUSED
+                    when {
+                        recording -> FloatingRecordBar(
+                            recorded = recordedCount,
                             onCrosshair = { openCrosshair() },
-                            onClose = { hide() }
+                            onDone = { A11yService.instance?.setRecordingMode(false) },
+                            onDrag = ::dragWindow
                         )
-                    } else if (deleting != null) {
-                        DeleteConfirm(
+
+                        running && !fullDuringRun -> FloatingRunBar(
+                            flowName = currentFlowName(),
+                            paused = runState == RunState.PAUSED,
+                            pointerOn = pointerOn,
+                            progressLine = runProgressLine(),
+                            onRun = { runCurrentFlow() },
+                            onStop = { A11yService.instance?.stopRun() },
+                            onTogglePointer = { togglePointer() },
+                            onSwitchFull = {
+                                fullDuringRun = true
+                                syncWidth()
+                            },
+                            onDrag = ::dragWindow
+                        )
+
+                        deleting != null -> DeleteConfirm(
                             name = deleting!!.name,
                             onCancel = { deleting = null },
                             onConfirm = {
@@ -122,14 +218,14 @@ class FloatingManager(
                                 deleting = null
                             }
                         )
-                    } else if (showRuns) {
-                        ManagerRuns(
+
+                        showRuns -> ManagerRuns(
                             runs = runs,
                             onBack = { showRuns = false },
                             onClear = { store.clearRuns() }
                         )
-                    } else if (editingFlow != null) {
-                        ManagerEditor(
+
+                        editingFlow != null -> ManagerEditor(
                             flow = editingFlow,
                             onSave = { f ->
                                 store.upsertFlow(f)
@@ -149,8 +245,8 @@ class FloatingManager(
                             onCrosshair = { openCrosshair() },
                             onRecord = { toggleRecord() }
                         )
-                    } else {
-                        ManagerScreen(
+
+                        else -> ManagerScreen(
                             flows = flows,
                             serviceOn = serviceOn,
                             overlayOk = Settings.canDrawOverlays(context),
@@ -190,7 +286,8 @@ class FloatingManager(
                             onOpenFull = { openFullApp() },
                             onOpenAccessibility = { Permissions.openAccessibilitySettings(context) },
                             onOpenOverlay = { Permissions.openOverlaySettings(context) },
-                            onCollapse = { applyCollapsed(true) }
+                            onClose = { closePanel() },
+                            onDrag = ::dragWindow
                         )
                     }
                 }
@@ -217,29 +314,33 @@ class FloatingManager(
         }
     }
 
-    fun hide(reset: Boolean = true) {
+    private fun detach() {
         val v = view
         view = null
         params = null
-        if (reset) {
-            editingId = null
-            deleting = null
-            collapsed = false
-            showRuns = false
-        }
         if (v != null) runCatching { wm.removeView(v) }
     }
 
-    private fun applyCollapsed(value: Boolean) {
-        collapsed = value
-        resize()
-    }
-
-    private fun resize() {
+    /** 拖动整个悬浮窗口（Compose 手势回调到这里改 LayoutParams） */
+    private fun dragWindow(dx: Float, dy: Float) {
         val v = view ?: return
         val p = params ?: return
-        p.width = if (collapsed) dp(76) else panelWidth()
+        p.x += dx.toInt()
+        p.y += dy.toInt()
         runCatching { wm.updateViewLayout(v, p) }
+    }
+
+    /** 简化条 / 录制条比全功能面板窄，模式变化时同步窗口宽度 */
+    private fun syncWidth() {
+        val v = view ?: return
+        val p = params ?: return
+        val running = runState == RunState.RUNNING || runState == RunState.PAUSED
+        val compact = recording || (running && !fullDuringRun)
+        val w = if (compact) dp(300) else panelWidth()
+        if (p.width != w) {
+            p.width = w
+            runCatching { wm.updateViewLayout(v, p) }
+        }
     }
 
     private fun setFocusable(value: Boolean) {
@@ -271,9 +372,47 @@ class FloatingManager(
             Permissions.openAccessibilitySettings(context)
             return
         }
+        currentFlowId = flow.id
         store.upsertFlow(flow)
         A11yService.instance?.startRun(flow)
-        OverlayHub.get(context).showRunPanel()
+        // runState 收集器会切到简化条并刷新可见性
+    }
+
+    /** 简化条 ▶：运行当前流程；暂停中则恢复 */
+    private fun runCurrentFlow() {
+        if (runState == RunState.PAUSED) {
+            A11yService.instance?.togglePause()
+            return
+        }
+        if (!serviceOn) {
+            Permissions.openAccessibilitySettings(context)
+            return
+        }
+        val id = currentFlowId ?: flows.maxByOrNull { it.updatedAt }?.id ?: return
+        val flow = flows.firstOrNull { it.id == id } ?: return
+        runFlow(flow)
+    }
+
+    private fun currentFlowName(): String {
+        val id = currentFlowId ?: flows.maxByOrNull { it.updatedAt }?.id
+        return flows.firstOrNull { it.id == id }?.name ?: "未选择流程"
+    }
+
+    private fun runProgressLine(): String? {
+        val p = progress ?: return null
+        val secs = p.elapsedMs / 1000
+        val loop = if (p.loopTotal > 0) " · ${p.loopIndex}/${p.loopTotal} 轮" else ""
+        return "${p.stepIndex}/${p.totalSteps} 步 · ${secs}s$loop"
+    }
+
+    /** 简化条 👁：切换「运行时显示点击位置」，立即生效 */
+    private fun togglePointer() {
+        settings.showStepMarker = !settings.showStepMarker
+        pointerOn = settings.showStepMarker
+        if (!pointerOn) {
+            // 立即收掉屏幕上已有的标记
+            A11yService.marker.value = null
+        }
     }
 
     private fun toggleRecord() {
@@ -286,7 +425,7 @@ class FloatingManager(
             }
             A11yService.instance?.setRecordingMode(true)
             // 录制面板里的「准星取点」也要把点写进当前流程，所以这里要带上回调
-            OverlayHub.get(context).showRecordPanel { x, y, mode -> onPicked(x, y, mode) }
+            OverlayHub.get(context).setPickHandler { x, y, mode -> onPicked(x, y, mode) }
         }
     }
 
@@ -360,7 +499,7 @@ class FloatingManager(
     private var swipeStart: Pair<Float, Float>? = null
 
     private fun openFullApp() {
-        hide()
+        hidePanel(reset = false)
         com.autopass.app.MainActivity.wantForeground = true
         context.startActivity(
             Intent(context, com.autopass.app.MainActivity::class.java)

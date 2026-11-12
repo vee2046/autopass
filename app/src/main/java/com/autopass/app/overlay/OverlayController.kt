@@ -17,13 +17,10 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.autopass.app.service.A11yService
-import com.autopass.app.service.RunState
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** 准星取点的目标类型 */
@@ -35,27 +32,17 @@ enum class CrossMode(val label: String, val short: String) {
 }
 
 /**
- * 悬浮控制层：运行控制条 / 录制控制条 / 准星取点。
+ * 悬浮控制层：准星取点 / 执行位置标记。
+ * （运行控制条、录制控制条已并入悬浮窗 FloatingManager，这里只保留工具类悬浮层）
  * 全部使用原生 View 实现，避免 Compose 挂载到系统窗口带来的生命周期问题。
  *
  * 交互约定（竖版）：
- *  - 所有悬浮面板都是竖向窄条，方便贴在屏幕边缘，不大面积遮挡目标应用
  *  - 准星面板实时显示准星坐标（百分比 + 像素），可用方向键微调，可一键隐藏/显示准星
  */
 class OverlayController(private val context: Context) {
 
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-
-    private var runRoot: View? = null
-    private var runParams: WindowManager.LayoutParams? = null
-    private var runStatusView: TextView? = null
-    private var runTicker: Job? = null
-
-    private var recRoot: View? = null
-    private var recParams: WindowManager.LayoutParams? = null
-    private var recStatusView: TextView? = null
-    private var recTicker: Job? = null
 
     private var crossView: CrosshairView? = null
     private var crossParams: WindowManager.LayoutParams? = null
@@ -88,46 +75,6 @@ class OverlayController(private val context: Context) {
         scope.launch {
             A11yService.marker.collect { pos ->
                 if (pos == null) hideMarker() else showMarker(pos.first, pos.second)
-            }
-        }
-
-        // 运行状态 → 控制条的显示 / 刷新 / 回收。
-        // 注意：App 打开后会自动退到后台，Compose 界面在后台不再收集状态流，
-        // 所以运行控制条的生命周期必须由这个常驻的原生层自己管，不能交给 Activity。
-        scope.launch {
-            A11yService.runState.collect { state ->
-                when (state) {
-                    RunState.RUNNING, RunState.PAUSED -> {
-                        showRunPanel()
-                        startRunTicker()
-                    }
-
-                    RunState.IDLE -> {
-                        // 结束后延迟移除，避免长期遮挡目标应用
-                        runTicker?.cancel()
-                        runTicker = null
-                        if (runRoot != null) {
-                            scope.launch {
-                                delay(3000)
-                                if (A11yService.runState.value == RunState.IDLE) hideRunPanel()
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 录制状态 → 录制控制条
-        scope.launch {
-            A11yService.isRecording.collect { rec ->
-                if (rec) {
-                    showRecordPanel()
-                    startRecTicker()
-                } else {
-                    recTicker?.cancel()
-                    recTicker = null
-                    hideRecordPanel()
-                }
             }
         }
     }
@@ -210,152 +157,22 @@ class OverlayController(private val context: Context) {
         setPadding(0, 0, 0, dp(4))
     }
 
-    private fun statusText(): TextView = TextView(context).apply {
-        setTextColor(Color.WHITE)
-        textSize = 13f
-        gravity = Gravity.CENTER
-        maxLines = 3
-        maxWidth = dp(150)
-        setPadding(0, 0, 0, dp(6))
-    }
-
-    private fun dragHandle(): TextView = TextView(context).apply {
-        text = "≡"
-        setTextColor(0x99FFFFFF.toInt())
-        textSize = 18f
-        gravity = Gravity.CENTER
-        setPadding(0, 0, 0, dp(2))
-    }
-
     private fun row(gravityCenter: Boolean = true): LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = if (gravityCenter) Gravity.CENTER else Gravity.CENTER_VERTICAL
     }
 
     // ------------------------------------------------------------------
-    // 运行控制条（竖版）
+    // 取点回调
     // ------------------------------------------------------------------
 
-    fun showRunPanel() {
-        if (runRoot != null) return
-        val root = panelRoot()
-        val handle = dragHandle()
-        val status = statusText()
-        val pause = chip("暂停") { A11yService.instance?.togglePause() }
-        val stop = chip("停止") { A11yService.instance?.stopRun() }
-
-        root.addView(handle)
-        root.addView(fullWidth(status))
-        root.addView(fullWidth(pause))
-        root.addView(fullWidth(stop))
-        runStatusView = status
-
-        val p = baseParams().apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = dp(12)
-            // 竖版面板较高，默认贴近屏幕底部
-            y = (context.resources.displayMetrics.heightPixels - dp(190)).coerceAtLeast(dp(60))
-            flags = flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-        }
-        runParams = p
-        runRoot = root
-        attachDrag(handle, root, p)
-        runCatching { wm.addView(root, p) }
-            .onFailure { runRoot = null }
-    }
-
-    fun updateRunPanel() {
-        val status = runStatusView ?: return
-        status.text = runProgressText()
-    }
-
-    /** 运行中每 500ms 刷新一次进度文本（由常驻层自己驱动，不依赖 Activity） */
-    private fun startRunTicker() {
-        if (runTicker?.isActive == true) return
-        runTicker = scope.launch {
-            while (true) {
-                updateRunPanel()
-                delay(500)
-            }
-        }
-    }
-
-    /** 运行结束后移除控制条，避免长期遮挡目标应用 */
-    fun hideRunPanel() {
-        runTicker?.cancel()
-        runTicker = null
-        runRoot?.let { runCatching { wm.removeView(it) } }
-        runRoot = null
-        runStatusView = null
-        runParams = null
-    }
-
-    private fun runProgressText(): String {
-        val prog = A11yService.progress.value
-        val state = A11yService.runState.value
-        if (state == RunState.IDLE) return "AutoPass\n就绪"
-        if (state == RunState.PAUSED) return "已暂停"
-        if (prog == null) return "运行中"
-        val loop = if (prog.loopTotal > 0) "\n${prog.loopIndex}/${prog.loopTotal} 轮" else ""
-        val secs = prog.elapsedMs / 1000
-        return "${prog.flowName}\n${prog.stepIndex}/${prog.totalSteps} 步 · ${secs}s$loop"
-    }
-
-    // ------------------------------------------------------------------
-    // 录制控制条（竖版）
-    // ------------------------------------------------------------------
-
-    fun showRecordPanel(onPick: ((Float, Float, CrossMode) -> Unit)? = null) {
-        if (onPick != null) pickHandler = onPick
-        if (recRoot != null) return
-        val root = panelRoot()
-        val handle = dragHandle()
-        val status = statusText().apply { text = "● 录制中" }
-        val cross = chip("准星取点") { showCrosshair() }
-        val done = chip("完成") { A11yService.instance?.setRecordingMode(false) }
-
-        root.addView(handle)
-        root.addView(fullWidth(status))
-        root.addView(fullWidth(cross))
-        root.addView(fullWidth(done))
-        recStatusView = status
-
-        val p = baseParams().apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = dp(12)
-            y = (context.resources.displayMetrics.heightPixels - dp(180)).coerceAtLeast(dp(60))
-            flags = flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-        }
-        recParams = p
-        recRoot = root
-        attachDrag(handle, root, p)
-        runCatching { wm.addView(root, p) }
-            .onFailure { recRoot = null }
-    }
-
-    fun updateRecordPanel() {
-        val status = recStatusView ?: return
-        val n = A11yService.recordedSteps.value.size
-        status.text = "● 录制中\n已录 $n 步"
-    }
-
-    /** 录制中每 500ms 刷新一次已录步数 */
-    private fun startRecTicker() {
-        if (recTicker?.isActive == true) return
-        recTicker = scope.launch {
-            while (true) {
-                updateRecordPanel()
-                delay(500)
-            }
-        }
-    }
-
-    fun hideRecordPanel() {
-        recTicker?.cancel()
-        recTicker = null
-        recRoot?.let { runCatching { wm.removeView(it) } }
-        recRoot = null
-        recStatusView = null
+    /**
+     * 注册 / 更新「准星取点」的回调。
+     * 运行控制条、录制控制条都已并入悬浮窗（FloatingManager），
+     * 这里只保留准星取点和执行位置标记；谁开启录制，谁注册自己的回调。
+     */
+    fun setPickHandler(callback: ((Float, Float, CrossMode) -> Unit)?) {
+        pickHandler = callback
     }
 
     // ------------------------------------------------------------------

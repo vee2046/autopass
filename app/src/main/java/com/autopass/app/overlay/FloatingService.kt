@@ -12,8 +12,8 @@ import com.autopass.app.R
  * 悬浮管理器的前台服务。
  *
  * 为什么用前台服务：
- * App 打开后退到后台，Activity 所在的进程随时可能被系统回收，
- * 悬浮窗口会一起消失。用前台服务把进程「钉住」，悬浮层才是稳定的主界面。
+ * App 退到后台后，Activity 所在的进程随时可能被系统回收，
+ * 悬浮窗口会一起消失。用前台服务把进程「钉住」，悬浮层才能稳定接管。
  */
 class FloatingService : Service() {
 
@@ -25,31 +25,31 @@ class FloatingService : Service() {
         startForeground(NOTIF_ID, buildNotification())
         host = OverlayHost(applicationContext)
         host.start()
-        manager = FloatingManager(applicationContext, host).also { it.show() }
+        manager = FloatingManager(applicationContext, host)
         instance = this
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_HIDE -> manager?.hide()
-            else -> manager?.show()
+            ACTION_HIDE -> manager?.hidePanel()
+            else -> manager?.showPanel()
         }
         return START_STICKY
     }
 
     override fun onDestroy() {
         instance = null
-        manager?.hide()
+        manager?.hidePanel()
         runCatching { host.stop() }
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    fun showPanel() = manager?.show() ?: Unit
+    fun showPanel() = manager?.showPanel() ?: Unit
 
     /** reset=false 时保留「正在编辑哪个流程」等状态，回前台处理完输入后还能回到原界面 */
-    fun hidePanel(reset: Boolean = true) = manager?.hide(reset) ?: Unit
+    fun hidePanel(reset: Boolean = true) = manager?.hidePanel(reset) ?: Unit
 
     private fun buildNotification(): Notification =
         NotificationCompat.Builder(this, AutoPassApp.CHANNEL_FLOAT)

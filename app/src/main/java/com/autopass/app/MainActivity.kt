@@ -5,7 +5,6 @@ import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -32,6 +31,7 @@ import com.autopass.app.overlay.FloatingService
 import com.autopass.app.overlay.OverlayHub
 import com.autopass.app.util.Permissions
 import com.autopass.app.service.A11yService
+import com.autopass.app.service.RunState
 import com.autopass.app.service.ServiceStatus
 import com.autopass.app.ui.AutoPassTheme
 import com.autopass.app.ui.EditorScreen
@@ -62,9 +62,13 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_IMPORT = "autopass_import"
         const val EXTRA_EXPORT = "autopass_export"
 
-        /** 用户从悬浮面板点「完整界面」时置 true：这次不再自动退到后台 */
+        /** 用户从悬浮面板点「完整界面」时置 true：这次是悬浮层的输入/文件请求，不是普通打开 */
         @Volatile
         var wantForeground = false
+
+        /** App 是否在前台（悬浮层裁决可见性用：前台隐藏悬浮窗，退后台显示） */
+        @Volatile
+        var isForeground = false
     }
 
     /** 外部触发：通过 Intent extra 指定要立即运行的流程 id（供 Tasker / adb / 快捷方式调用） */
@@ -133,17 +137,10 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
-        // 悬浮面板由前台服务承载，App 退后台后它也活着
+        // 悬浮面板由前台服务承载，App 退到后台后由它接管（服务只负责承载，可见性由 FloatingManager 裁决）
         runCatching {
             ContextCompat.startForegroundService(this, Intent(this, FloatingService::class.java))
         }
-        // 返回键不是退出，而是回到悬浮面板
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                FloatingService.instance?.showPanel()
-                moveTaskToBack(true)
-            }
-        })
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -319,9 +316,14 @@ class MainActivity : ComponentActivity() {
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
-    /** 打开 App 后自动退到后台，主界面交给悬浮面板 */
+    /**
+     * 生命周期 → 悬浮窗可见性：
+     * - 在前台：主界面就是完整界面，隐藏悬浮窗（运行/录制中保留悬浮条，方便随时停止）
+     * - 退后台：悬浮窗接管（空闲 = 全功能面板，运行/录制中 = 悬浮条）
+     */
     override fun onResume() {
         super.onResume()
+        MainActivity.isForeground = true
         if (wantForeground) {
             wantForeground = false
             // 保留「正在编辑哪个流程」等状态，处理完输入还能回到原来的界面
@@ -346,8 +348,20 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
+        val running = A11yService.runState.value == RunState.RUNNING ||
+                A11yService.runState.value == RunState.PAUSED
+        if (running) {
+            FloatingService.instance?.showPanel()
+        } else {
+            FloatingService.instance?.hidePanel(reset = false)
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        MainActivity.isForeground = false
+        // 退到后台：悬浮窗接管
         FloatingService.instance?.showPanel()
-        window.decorView.postDelayed({ moveTaskToBack(true) }, 300)
     }
 }
 
@@ -483,7 +497,8 @@ private fun AppRoot(
         }
         store.upsertFlow(flow)
         A11yService.instance?.startRun(flow)
-        overlay.showRunPanel()
+        // 运行条由悬浮窗承载：显示悬浮窗，FloatingManager 会按运行状态切到简化条
+        FloatingService.instance?.showPanel()
     }
 
     fun startRecording() {
@@ -493,12 +508,12 @@ private fun AppRoot(
             return
         }
         A11yService.instance?.setRecordingMode(true)
-        overlay.showRecordPanel { x, y, mode -> addCrosshairStep(x, y, mode) }
+        // 录制控制条已并入悬浮窗，这里只注册准星取点回调
+        overlay.setPickHandler { x, y, mode -> addCrosshairStep(x, y, mode) }
     }
 
     fun stopRecording() {
         A11yService.instance?.setRecordingMode(false)
-        overlay.hideRecordPanel()
     }
 
     // 外部触发：Intent 带 autopass_run_flow 时自动运行对应流程（等无障碍服务就绪）
