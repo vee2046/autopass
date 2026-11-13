@@ -607,3 +607,10 @@ app/
 > `FloatingRunBar` / `FloatingRecordBar` 两个新 Compose 组件挂在同一 `ComposeView` 里。③ 拖动改为 Compose 手势
 > （`detectDragGestures` → `dragWindow()` 改 `WindowManager.LayoutParams`），面板拖标题栏、悬浮条整条可拖。④ 折叠窄杆（CollapsedBar）移除，
 > 全功能面板标题栏改 ✕ 关闭。⑤ `OverlayController` 只保留准星取点与执行位置标记，`setPickHandler()` 取代原 `showRecordPanel` 注册回调。
+>
+> **v0.1.4 游戏内置顶修复 + 紧凑条竖排**：① 游戏 / 银行类 App（Android 12+）会调用
+> `Window.setHideOverlayWindows(true)` 藏掉所有普通 `TYPE_APPLICATION_OVERLAY` 悬浮窗，导致悬浮条在游戏里被盖住。
+> 修复：无障碍服务在线时，悬浮窗改由 `A11yService` 的 WindowManager 挂载为 `TYPE_ACCESSIBILITY_OVERLAY`
+> （该类型不被 `setHideOverlayWindows` 影响，且无需悬浮窗权限）；无障碍服务离线时退回普通 overlay。
+> `FloatingManager.refresh()` 监测窗口类型变化并自动重建窗口。④ 的 ✕ 关闭按钮移除（回前台自然让位）。
+> 简化运行条 / 录制条改**竖排**图标列（▶⏹👁⤢ 从上到下），窗口宽度自适应内容，节约横向屏幕空间。

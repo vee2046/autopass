@@ -50,14 +50,22 @@ import java.util.UUID
  *
  * 窗口整体可拖动（全功能面板拖标题栏，悬浮条拖任意空白处）。
  * 可见性由 [refresh] 统一裁决：App 在前台时隐藏（主界面就是完整界面），
- * 退到后台 / 运行中 / 录制中时显示，用户 ✕ 关闭后保持关闭。
+ * 退到后台 / 运行中 / 录制中时显示。
  */
 class FloatingManager(
     private val context: Context,
     private val host: OverlayHost
 ) {
 
-    private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    // 悬浮窗口的 WindowManager。
+    // 无障碍服务在线时改用它的窗口（TYPE_ACCESSIBILITY_OVERLAY）：
+    // Android 12+ 游戏/银行类 App 会调用 setHideOverlayWindows(true) 藏掉所有
+    // 普通 TYPE_APPLICATION_OVERLAY 悬浮窗，但藏不掉无障碍服务的窗口。
+    private var wm: WindowManager =
+        context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+
+    /** 当前已挂载窗口的 type（用于无障碍服务上线/下线时判断是否需要重建窗口） */
+    private var attachedType: Int = 0
     private val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
     private val store = (context.applicationContext as AutoPassApp).store
     private val settings = (context.applicationContext as AutoPassApp).settings
@@ -96,7 +104,13 @@ class FloatingManager(
         pointerOn = settings.showStepMarker
         scope.launch { store.flows.collect { flows = it } }
         scope.launch { store.runs.collect { runs = it } }
-        scope.launch { A11yService.status.collect { serviceOn = it == ServiceStatus.ENABLED } }
+        scope.launch {
+            A11yService.status.collect {
+                serviceOn = it == ServiceStatus.ENABLED
+                // 无障碍服务上线/下线会切换悬浮窗口类型，需要重建窗口
+                refresh()
+            }
+        }
         scope.launch { A11yService.runState.collect { s ->
             runState = s
             if (s == RunState.IDLE) fullDuringRun = false
@@ -138,13 +152,6 @@ class FloatingManager(
         refresh()
     }
 
-    /** 用户点 ✕ 关闭：回到全功能面板的初始状态 */
-    private fun closePanel() {
-        dismissed = true
-        resetSubState()
-        refresh()
-    }
-
     private fun resetSubState() {
         editingId = null
         deleting = null
@@ -164,9 +171,26 @@ class FloatingManager(
             running -> !dismissed
             else -> !dismissed && !MainActivity.isForeground
         }
-        if (want) attach() else detach()
+        if (want) {
+            // 窗口类型变化（无障碍服务上线/下线）时，先拆掉旧窗口再重建
+            if (view != null && attachedType != desiredType()) detach()
+            attach()
+        } else detach()
         syncWidth()
     }
+
+    /**
+     * 悬浮窗口类型：
+     * - 无障碍服务在线 → TYPE_ACCESSIBILITY_OVERLAY（免「显示在应用上层」权限，
+     *   且不受游戏 setHideOverlayWindows 隐藏影响）
+     * - 否则 → TYPE_APPLICATION_OVERLAY（需要悬浮窗权限）
+     */
+    private fun desiredType(): Int =
+        if (A11yService.instance != null) {
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        } else {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        }
 
     // ------------------------------------------------------------------
     // 窗口
@@ -174,7 +198,9 @@ class FloatingManager(
 
     private fun attach() {
         if (view != null) return
-        if (!Settings.canDrawOverlays(context)) return
+        val a11y = A11yService.instance
+        // TYPE_ACCESSIBILITY_OVERLAY 不需要悬浮窗权限；普通 overlay 才需要
+        if (a11y == null && !Settings.canDrawOverlays(context)) return
 
         val compose = ComposeView(context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
@@ -249,7 +275,7 @@ class FloatingManager(
                         else -> ManagerScreen(
                             flows = flows,
                             serviceOn = serviceOn,
-                            overlayOk = Settings.canDrawOverlays(context),
+                            overlayOk = Settings.canDrawOverlays(context) || serviceOn,
                             recording = recording,
                             onRun = { f -> runFlow(f) },
                             onEdit = { f ->
@@ -286,7 +312,6 @@ class FloatingManager(
                             onOpenFull = { openFullApp() },
                             onOpenAccessibility = { Permissions.openAccessibilitySettings(context) },
                             onOpenOverlay = { Permissions.openOverlaySettings(context) },
-                            onClose = { closePanel() },
                             onDrag = ::dragWindow
                         )
                     }
@@ -294,10 +319,15 @@ class FloatingManager(
             }
         }
 
+        val type = desiredType()
+        // 关键：TYPE_ACCESSIBILITY_OVERLAY 必须由无障碍服务上下文发起 addView，
+        // 所以无障碍在线时用它的 WindowManager（同进程，WindowManagerGlobal 全局共享）
+        wm = (a11y ?: context).getSystemService(Context.WINDOW_SERVICE) as WindowManager
+
         val p = WindowManager.LayoutParams(
             panelWidth(),
             WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
@@ -311,6 +341,7 @@ class FloatingManager(
         runCatching { wm.addView(compose, p) }.onSuccess {
             view = compose
             params = p
+            attachedType = type
         }
     }
 
@@ -336,7 +367,8 @@ class FloatingManager(
         val p = params ?: return
         val running = runState == RunState.RUNNING || runState == RunState.PAUSED
         val compact = recording || (running && !fullDuringRun)
-        val w = if (compact) dp(300) else panelWidth()
+        // 紧凑条竖排：宽度自适应内容，最大化省横向屏幕空间
+        val w = if (compact) WindowManager.LayoutParams.WRAP_CONTENT else panelWidth()
         if (p.width != w) {
             p.width = w
             runCatching { wm.updateViewLayout(v, p) }
