@@ -614,3 +614,11 @@ app/
 > （该类型不被 `setHideOverlayWindows` 影响，且无需悬浮窗权限）；无障碍服务离线时退回普通 overlay。
 > `FloatingManager.refresh()` 监测窗口类型变化并自动重建窗口。④ 的 ✕ 关闭按钮移除（回前台自然让位）。
 > 简化运行条 / 录制条改**竖排**图标列（▶⏹👁⤢ 从上到下），窗口宽度自适应内容，节约横向屏幕空间。
+>
+> **v0.1.5 初始位置 / 游戏内准星可见 / 明黄实心准星**：① 悬浮窗初始位置改为屏幕**左侧垂直居中**
+> （`gravity = START | CENTER_VERTICAL`），全功能面板与简化条一致。② 执行位置标记（marker）、准星取点面板、
+> 录制触摸层（TouchRecorder）此前都是普通 `TYPE_APPLICATION_OVERLAY`，同样被游戏的 `setHideOverlayWindows`
+> 藏掉 —— 表象是运行中点 👁 切换"没效果"（其实 marker 从来没显示过）。修复：这三个窗口全部改由
+> `A11yService.instance` 的 WindowManager 挂载为 `TYPE_ACCESSIBILITY_OVERLAY`；无障碍在线时
+> `canDraw` / `canRecord` 免悬浮窗权限判断，离线时退回普通 overlay。③ 准星样式改为
+> **明黄实心圆盘（0xFFFFF200）+ 黑色十字（0xFF1A1A1A）**，线宽 6f，游戏深色画面上清晰可见。

@@ -14,6 +14,7 @@ import android.view.WindowManager
 import com.autopass.app.model.Step
 import com.autopass.app.model.StepParams
 import com.autopass.app.model.StepType
+import com.autopass.app.service.A11yService
 import kotlin.math.hypot
 import kotlin.math.max
 
@@ -36,7 +37,11 @@ class TouchRecorder(private val context: Context) {
     /** 每次识别出一个手势就回调一次 */
     var onStep: ((Step) -> Unit)? = null
 
-    private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    // 录制触摸层：无障碍服务在线时挂它的窗口（TYPE_ACCESSIBILITY_OVERLAY），
+    // 否则游戏里这一层会被 setHideOverlayWindows 藏掉
+    private val wm: WindowManager
+        get() = (A11yService.instance ?: context)
+            .getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private var view: View? = null
 
     // 手势状态
@@ -55,7 +60,8 @@ class TouchRecorder(private val context: Context) {
         ViewConfiguration.getLongPressTimeout().toLong().coerceAtLeast(400L)
     }
 
-    val canRecord: Boolean get() = Settings.canDrawOverlays(context)
+    val canRecord: Boolean
+        get() = A11yService.instance != null || Settings.canDrawOverlays(context)
 
     /** 开始录制，返回是否成功（没有悬浮窗权限会失败） */
     @SuppressLint("ClickableViewAccessibility")
@@ -89,13 +95,14 @@ class TouchRecorder(private val context: Context) {
         view = null
     }
 
-    private fun overlayType(): Int =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+    private fun overlayType(): Int = when {
+        A11yService.instance != null -> WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ->
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        } else {
+        else ->
             @Suppress("DEPRECATION")
             WindowManager.LayoutParams.TYPE_PHONE
-        }
+    }
 
     private fun onTouch(event: MotionEvent): Boolean {
         when (event.actionMasked) {

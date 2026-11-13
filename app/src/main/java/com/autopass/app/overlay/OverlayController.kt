@@ -41,7 +41,12 @@ enum class CrossMode(val label: String, val short: String) {
  */
 class OverlayController(private val context: Context) {
 
-    private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    // 悬浮窗口的 WindowManager：无障碍服务在线时改用它的（TYPE_ACCESSIBILITY_OVERLAY），
+    // 不受游戏 setHideOverlayWindows 隐藏影响；否则退回普通 TYPE_APPLICATION_OVERLAY。
+    // 取点准星、执行位置标记都必须在这层，否则游戏里看不见。
+    private val wm: WindowManager
+        get() = (A11yService.instance ?: context)
+            .getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var crossView: CrosshairView? = null
@@ -64,11 +69,12 @@ class OverlayController(private val context: Context) {
     private var markerParams: WindowManager.LayoutParams? = null
 
     val canDraw: Boolean
-        get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            Settings.canDrawOverlays(context)
-        } else {
-            true
-        }
+        get() = A11yService.instance != null ||
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    Settings.canDrawOverlays(context)
+                } else {
+                    true
+                }
 
     init {
         // 跟随执行中的点击位置，显示一个只读的准星标记
@@ -95,13 +101,15 @@ class OverlayController(private val context: Context) {
             PixelFormat.TRANSLUCENT
         )
 
-    private fun overlayType(): Int =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+    private fun overlayType(): Int = when {
+        // 无障碍服务在线：免悬浮窗权限，且不被游戏 setHideOverlayWindows 隐藏
+        A11yService.instance != null -> WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ->
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        } else {
+        else ->
             @Suppress("DEPRECATION")
             WindowManager.LayoutParams.TYPE_PHONE
-        }
+    }
 
     private fun pill(color: Int = 0xE6202433.toInt(), radius: Int = 18): GradientDrawable =
         GradientDrawable().apply {
@@ -354,7 +362,8 @@ class OverlayController(private val context: Context) {
         var view = markerView
         var p = markerParams
         if (view == null || p == null) {
-            view = CrosshairView(context, 0xFFFF9500.toInt())
+            // 黑色十字 + 明黄实心底盘，深色游戏画面上最清晰
+            view = CrosshairView(context, 0xFF1A1A1A.toInt())
             p = baseParams().apply {
                 width = size
                 height = size
@@ -436,19 +445,21 @@ class OverlayController(private val context: Context) {
     }
 }
 
-/** 准星：圆环 + 十字 */
+/** 准星：明黄色实心圆盘 + 十字 */
 @SuppressLint("ViewConstructor")
 class CrosshairView(context: Context, private val tint: Int = 0xEE2E5BFF.toInt()) : View(context) {
     // 注意：参数名不能叫 color —— 在 Paint.apply { } 里 color 会解析到 Paint.color 自身（隐式 receiver 优先），
     // 导致 this.color = color 变成自赋值，描边永远是黑色。
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 4f
+        strokeWidth = 6f
         this.color = tint
     }
+
+    /** 明黄色实心背景（完全不透明），深色画面上也能看清 */
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        this.color = (tint and 0x00FFFFFF) or 0x33000000
+        this.color = 0xFFFFF200.toInt()
     }
 
     override fun onDraw(canvas: Canvas) {

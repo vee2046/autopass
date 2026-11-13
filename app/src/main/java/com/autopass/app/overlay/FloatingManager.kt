@@ -333,9 +333,10 @@ class FloatingManager(
                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = dp(10)
-            y = dp(64)
+            // 初始位置：屏幕左侧、垂直居中（运行条 / 全功能面板一致）
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            x = dp(8)
+            y = 0
         }
 
         runCatching { wm.addView(compose, p) }.onSuccess {
