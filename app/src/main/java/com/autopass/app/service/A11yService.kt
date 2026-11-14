@@ -75,6 +75,10 @@ class A11yService : AccessibilityService() {
 
     private var runJob: Job? = null
 
+    /** 运行中流程的可变副本：暂停时拖准星改坐标，通过 [updateRunningStep] 热更新 */
+    @Volatile
+    private var runningFlow: Flow? = null
+
     /** 录制器：全屏触摸层 */
     private var recorder: TouchRecorder? = null
 
@@ -159,11 +163,13 @@ class A11yService : AccessibilityService() {
             message.value = "已有任务正在运行"
             return
         }
+        runningFlow = flow
         Log.i(TAG, "开始运行流程：${flow.name}（${flow.steps.size} 步）")
         runJob = scope.launch {
             val record = executeFlow(flow)
             app.store.addRun(record)
             app.store.markRun(flow.id)
+            runningFlow = null
             runState.value = RunState.IDLE
             progress.value = null
             showRunningNotification(null)
@@ -176,6 +182,7 @@ class A11yService : AccessibilityService() {
     fun stopRun() {
         runJob?.cancel()
         runJob = null
+        runningFlow = null
         runState.value = RunState.IDLE
         progress.value = null
         showRunningNotification(null)
@@ -183,6 +190,16 @@ class A11yService : AccessibilityService() {
 
     fun togglePause() {
         runState.value = if (runState.value == RunState.PAUSED) RunState.RUNNING else RunState.PAUSED
+    }
+
+    /**
+     * 暂停中用户拖动准星调整了某一步的坐标：
+     * 热更新运行中的流程副本（store 落库由悬浮层负责），恢复执行立即用新坐标。
+     */
+    fun updateRunningStep(index: Int, step: Step) {
+        val f = runningFlow ?: return
+        if (index !in f.steps.indices) return
+        runningFlow = f.copy(steps = f.steps.toMutableList().also { it[index] = step })
     }
 
     private suspend fun executeFlow(flow: Flow): RunRecord {
@@ -204,7 +221,9 @@ class A11yService : AccessibilityService() {
         try {
             loop@ while (loopIndex < maxLoops) {
                 loopIndex++
-                for ((idx, step) in flow.steps.withIndex()) {
+                for (idx in flow.steps.indices) {
+                    // 每次都从可变副本取最新步骤：暂停时拖准星改的坐标恢复执行立即生效
+                    val step = runningFlow?.steps?.getOrNull(idx) ?: flow.steps[idx]
                     if (!step.enabled) {
                         stepRuns += StepRun(step.id, idx, step.type.name, 0L, 0L, StepResult.SKIPPED)
                         continue
@@ -316,6 +335,8 @@ class A11yService : AccessibilityService() {
 
     /** 把当前操作坐标广播给悬浮层，用来显示「准星标记」 */
     private fun publishMarker(x: Float, y: Float) {
+        // 记住最近一次坐标：👁 关掉再打开时立刻用它恢复，不用等下一步执行
+        lastMarkerPos = x.toInt() to y.toInt()
         if (!app.settings.showStepMarker) {
             marker.value = null
             return
@@ -556,6 +577,10 @@ class A11yService : AccessibilityService() {
 
         /** 当前操作坐标（px），悬浮层据此显示准星标记 */
         val marker = MutableStateFlow<Pair<Int, Int>?>(null)
+
+        /** 最近一次广播的坐标（px）：👁 关掉再打开时立刻用它恢复显示 */
+        @Volatile
+        var lastMarkerPos: Pair<Int, Int>? = null
 
         /** takeRecordedSteps 的锁，保证录制结果只被一方消费 */
         private val recordLock = Any()

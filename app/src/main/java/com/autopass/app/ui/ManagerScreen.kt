@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
@@ -209,7 +210,7 @@ fun ManagerScreen(
  * 运行态悬浮条（简化版界面）。
  *
  * 脚本只有「运行 / 停止」两个状态，全部用图标按钮，竖排显示（节约横向屏幕空间）：
- * ▶ 运行（暂停中 = 恢复） / ⏹ 停止 / 👁 指针显隐 / ⤢ 切换到全功能面板。
+ * ⏸/▶ 暂停继续 / ⏹ 停止 / 👁 指针显隐 / ⤢ 切换到全功能面板。
  * 整条可拖动。
  */
 @Composable
@@ -218,7 +219,7 @@ fun FloatingRunBar(
     paused: Boolean,
     pointerOn: Boolean,
     progressLine: String?,
-    onRun: () -> Unit,
+    onPauseToggle: () -> Unit,
     onStop: () -> Unit,
     onTogglePointer: () -> Unit,
     onSwitchFull: () -> Unit,
@@ -251,16 +252,25 @@ fun FloatingRunBar(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = 80.dp)
         )
-        // ▶ 运行：暂停中变恢复；运行中禁用
+        if (paused) {
+            Text(
+                "拖准星调位置",
+                fontSize = 8.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                modifier = Modifier.widthIn(max = 80.dp)
+            )
+        }
+        // ⏸ 暂停 / ▶ 继续：暂停保持执行状态，只暂停脚本
         IconButton(
-            onClick = onRun,
-            enabled = paused,
+            onClick = onPauseToggle,
             modifier = Modifier.size(40.dp)
         ) {
             Icon(
-                Icons.Default.PlayArrow, "运行", Modifier.size(22.dp),
+                if (paused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                if (paused) "继续" else "暂停", Modifier.size(22.dp),
                 tint = if (paused) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+                else MaterialTheme.colorScheme.onSurface
             )
         }
         // ⏹ 停止

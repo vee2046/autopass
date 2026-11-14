@@ -118,6 +118,8 @@ class FloatingManager(
         } }
         scope.launch { A11yService.progress.collect { progress = it } }
         scope.launch { A11yService.recordedSteps.collect { recordedCount = it.size } }
+        // 暂停中拖动执行标记 → 松手后把坐标写回当前步骤
+        OverlayHub.get(context).onMarkerDrop = { x, y -> saveMarkerDrop(x, y) }
 
         // 录制状态 → 切录制条；录制结束 → 把录到的步骤并入当前正在编辑的流程。
         // 只在悬浮面板可见时消费；面板隐藏（用户进了完整界面）时留给完整界面处理，避免两边都拿一份。
@@ -226,7 +228,7 @@ class FloatingManager(
                             paused = runState == RunState.PAUSED,
                             pointerOn = pointerOn,
                             progressLine = runProgressLine(),
-                            onRun = { runCurrentFlow() },
+                            onPauseToggle = { A11yService.instance?.togglePause() },
                             onStop = { A11yService.instance?.stopRun() },
                             onTogglePointer = { togglePointer() },
                             onSwitchFull = {
@@ -411,19 +413,29 @@ class FloatingManager(
         // runState 收集器会切到简化条并刷新可见性
     }
 
-    /** 简化条 ▶：运行当前流程；暂停中则恢复 */
-    private fun runCurrentFlow() {
-        if (runState == RunState.PAUSED) {
-            A11yService.instance?.togglePause()
-            return
-        }
-        if (!serviceOn) {
-            Permissions.openAccessibilitySettings(context)
-            return
-        }
-        val id = currentFlowId ?: flows.maxByOrNull { it.updatedAt }?.id ?: return
-        val flow = flows.firstOrNull { it.id == id } ?: return
-        runFlow(flow)
+    /** 暂停中拖动执行标记松手：把新坐标写回当前步骤（比例坐标），落库并热更新运行副本 */
+    private fun saveMarkerDrop(x: Int, y: Int) {
+        if (runState != RunState.PAUSED) return
+        val p = progress ?: return
+        val flowId = currentFlowId ?: return
+        val flow = flows.firstOrNull { it.id == flowId } ?: return
+        val idx = p.stepIndex - 1 // stepIndex 是 1-based
+        val step = flow.steps.getOrNull(idx) ?: return
+        val w = context.resources.displayMetrics.widthPixels.toFloat()
+        val h = context.resources.displayMetrics.heightPixels.toFloat()
+        val updated = step.copy(
+            params = step.params.copy(
+                x = (x / w).coerceIn(0f, 1f),
+                y = (y / h).coerceIn(0f, 1f)
+            )
+        )
+        store.upsertFlow(
+            flow.copy(
+                steps = flow.steps.mapIndexed { i, s -> if (i == idx) updated else s },
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+        A11yService.instance?.updateRunningStep(idx, updated)
     }
 
     private fun currentFlowName(): String {
@@ -442,7 +454,10 @@ class FloatingManager(
     private fun togglePointer() {
         settings.showStepMarker = !settings.showStepMarker
         pointerOn = settings.showStepMarker
-        if (!pointerOn) {
+        if (pointerOn) {
+            // 重新打开：立即用最近一次标记坐标恢复显示，不等下一步执行
+            A11yService.lastMarkerPos?.let { A11yService.marker.value = it }
+        } else {
             // 立即收掉屏幕上已有的标记
             A11yService.marker.value = null
         }

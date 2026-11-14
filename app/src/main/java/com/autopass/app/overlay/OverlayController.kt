@@ -17,6 +17,7 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.autopass.app.service.A11yService
+import com.autopass.app.service.RunState
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -68,6 +69,12 @@ class OverlayController(private val context: Context) {
     private var markerView: CrosshairView? = null
     private var markerParams: WindowManager.LayoutParams? = null
 
+    /** 暂停中标记可拖动；松手回调 (屏幕px x, y)，悬浮层据此把坐标写回当前步骤 */
+    var onMarkerDrop: ((Int, Int) -> Unit)? = null
+    private var markerPaused = false
+    private var markerGrabDx = 0f
+    private var markerGrabDy = 0f
+
     val canDraw: Boolean
         get() = A11yService.instance != null ||
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -81,6 +88,13 @@ class OverlayController(private val context: Context) {
         scope.launch {
             A11yService.marker.collect { pos ->
                 if (pos == null) hideMarker() else showMarker(pos.first, pos.second)
+            }
+        }
+        // 暂停中：标记变为可拖动（用户可微调当前步骤坐标），恢复/结束后变回只读
+        scope.launch {
+            A11yService.runState.collect { s ->
+                markerPaused = s == RunState.PAUSED
+                applyMarkerDraggable()
             }
         }
     }
@@ -374,10 +388,12 @@ class OverlayController(private val context: Context) {
             p.y = y - size / 2
             markerView = view
             markerParams = p
-            runCatching { wm.addView(view, p) }.onFailure {
-                markerView = null
-                markerParams = null
-            }
+            runCatching { wm.addView(view, p) }
+                .onSuccess { applyMarkerDraggable() }
+                .onFailure {
+                    markerView = null
+                    markerParams = null
+                }
             return
         }
         p.x = x - size / 2
@@ -389,6 +405,53 @@ class OverlayController(private val context: Context) {
         markerView?.let { runCatching { wm.removeView(it) } }
         markerView = null
         markerParams = null
+    }
+
+    /**
+     * 暂停中标记可拖动（去掉 FLAG_NOT_TOUCHABLE + 挂触摸监听），
+     * 恢复执行 / 结束后变回只读，避免干扰正常操作。
+     */
+    private fun applyMarkerDraggable() {
+        val v = markerView ?: return
+        val p = markerParams ?: return
+        v.setOnTouchListener(if (markerPaused) markerTouchListener else null)
+        val newFlags = if (markerPaused) {
+            p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        } else {
+            p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        }
+        if (newFlags != p.flags) {
+            p.flags = newFlags
+            runCatching { wm.updateViewLayout(v, p) }
+        }
+    }
+
+    /** 标记拖动：窗口实时跟手，松手把标记中心（屏幕px）回调出去 */
+    private val markerTouchListener = View.OnTouchListener { _, ev ->
+        val v = markerView ?: return@OnTouchListener false
+        val p = markerParams ?: return@OnTouchListener false
+        val size = p.width
+        when (ev.action) {
+            MotionEvent.ACTION_DOWN -> {
+                markerGrabDx = ev.rawX - (p.x + size / 2f)
+                markerGrabDy = ev.rawY - (p.y + size / 2f)
+                true
+            }
+
+            MotionEvent.ACTION_MOVE -> {
+                p.x = (ev.rawX - markerGrabDx - size / 2f).toInt()
+                p.y = (ev.rawY - markerGrabDy - size / 2f).toInt()
+                runCatching { wm.updateViewLayout(v, p) }
+                true
+            }
+
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                onMarkerDrop?.invoke(p.x + size / 2, p.y + size / 2)
+                true
+            }
+
+            else -> false
+        }
     }
 
     // ------------------------------------------------------------------

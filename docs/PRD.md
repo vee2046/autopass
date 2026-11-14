@@ -622,3 +622,14 @@ app/
 > `A11yService.instance` 的 WindowManager 挂载为 `TYPE_ACCESSIBILITY_OVERLAY`；无障碍在线时
 > `canDraw` / `canRecord` 免悬浮窗权限判断，离线时退回普通 overlay。③ 准星样式改为
 > **明黄实心圆盘（0xFFFFF200）+ 黑色十字（0xFF1A1A1A）**，线宽 6f，游戏深色画面上清晰可见。
+
+> **v0.1.6 暂停/继续 + 暂停中拖准星调坐标 + 👁 恢复显示修复**：① 修复 👁 切换 bug：关闭后再打开
+> 不再等下一步执行才出现——`A11yService` 记录 `lastMarkerPos`（每次 `publishMarker` 都先存），
+> 重新打开时立即用它恢复显示。② 简化悬浮条 ▶（暂停中=恢复）改为 **⏸/▶ 暂停/继续**切换按钮：
+> 暂停 ≠ 停止——暂停保持执行状态（`RunState.PAUSED`），只暂停脚本，执行循环的
+> `delayInterruptible` 可随时打断。③ **暂停中可拖动执行标记调整坐标**：暂停时
+> `OverlayController.applyMarkerDraggable()` 给 marker 窗口去掉 `FLAG_NOT_TOUCHABLE` 并挂上
+> 拖动触摸监听，松手经 `onMarkerDrop` 回调到 `FloatingManager.saveMarkerDrop()`，把屏幕坐标换算
+> 回比例坐标（0..1）写回当前步骤的 `params.x/y`（store 落库），并调用
+> `A11yService.updateRunningStep()` 热更新运行副本（`executeFlow` 每步从 `runningFlow` 取最新
+> 步骤），▶ 恢复后立即用新坐标执行。恢复运行后 marker 自动变回不可触摸。
