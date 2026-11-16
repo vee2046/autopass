@@ -418,10 +418,10 @@ private fun AppRoot(
     }
 
     // 录制结束后把录到的步骤交给编辑器。
-    // 原子消费：悬浮层若先消费过，这里就拿不到，不会重复添加。
+    // 消费互斥：只有 App 在前台才消费（后台时由悬浮层处理），takeRecordedSteps 原子取走，不会重复。
     var wasRecording by remember { mutableStateOf(false) }
     LaunchedEffect(isRecording) {
-        if (wasRecording && !isRecording) {
+        if (wasRecording && !isRecording && MainActivity.isForeground) {
             val steps = A11yService.takeRecordedSteps()
             if (steps.isNotEmpty()) pendingSteps = steps
         }

@@ -120,10 +120,25 @@ class FloatingManager(
         } }
         scope.launch { A11yService.progress.collect { progress = it } }
         scope.launch { A11yService.recordedSteps.collect { recordedCount = it.size } }
+
+        // 运行流程身份同步：不管运行是从悬浮层还是主界面发起，悬浮条都跟随真实的运行流程
+        // （显示流程名、暂停时拖准星写回坐标的目标流程）。停止后保留最后一次运行的流程。
+        scope.launch {
+            A11yService.runningFlowId.collect { id -> if (id != null) currentFlowId = id }
+        }
+
+        // 👁 指针显隐单一数据源是 settings.showStepMarkerFlow：
+        // 悬浮条 👁 和主界面「设置」里改的是同一个值，这里只做镜像，永远一致。
+        // （屏幕上标记的实时显隐由 A11yService 统一处理）
+        scope.launch {
+            settings.showStepMarkerFlow.collect { on -> pointerOn = on }
+        }
+
         // 暂停中拖动执行标记 → 松手后把坐标写回当前步骤
         OverlayHub.get(context).onMarkerDrop = { x, y -> saveMarkerDrop(x, y) }
 
-        // 首次拿到流程数据：加载上次执行的流程；一个流程都没有则自动创建「单击流程」并加载
+        // 首次拿到流程数据：加载上次执行的流程；一个流程都没有则自动创建「单击流程」并加载。
+        // 之后每次数据变化（删除 / 导入 / 主界面改动）都清理悬浮层的失效引用，保证两态一致。
         scope.launch { store.flows.collect { list ->
             flows = list
             if (!flowsInited) {
@@ -140,16 +155,23 @@ class FloatingManager(
                     currentFlowId = list.maxByOrNull { it.lastRunAt }?.takeIf { it.lastRunAt > 0 }?.id
                         ?: list.maxByOrNull { it.updatedAt }?.id
                 }
+            } else {
+                // 当前流程被删 / 被导入覆盖 → 回退到「上次执行」的流程
+                if (currentFlowId != null && list.none { it.id == currentFlowId }) currentFlowId = null
+                // 正在编辑的流程被删 → 关掉编辑页，避免卡在已消失的数据上
+                if (editingId != null && list.none { it.id == editingId }) editingId = null
             }
         } }
 
         // 录制状态 → 切录制条；录制结束 → 把录到的步骤并入当前正在编辑的流程。
-        // 只在悬浮面板可见时消费；面板隐藏（用户进了完整界面）时留给完整界面处理，避免两边都拿一份。
+        // 消费互斥（takeRecordedSteps 是原子取走）：
+        // - App 在前台 → 留给主界面（录制多半是从全屏编辑器发起的，步骤该进编辑器）
+        // - App 在后台 → 悬浮层消费（此时主界面不消费，不会两边都拿一份）
         scope.launch {
             var wasRecording = false
             A11yService.isRecording.collect { rec ->
                 recording = rec
-                if (wasRecording && !rec && view != null) {
+                if (wasRecording && !rec && view != null && !MainActivity.isForeground) {
                     val steps = A11yService.takeRecordedSteps()
                     if (steps.isNotEmpty()) addSteps(steps, "录制流程")
                 }
@@ -281,9 +303,11 @@ class FloatingManager(
                             onRecord = { toggleRecord() }
                         )
 
-                        // 默认简化条（空闲也显示：加载上次执行的流程，暂停待运行）
+                        // 默认简化条（空闲也显示：加载上次执行的流程，暂停待运行）。
+                        // 运行中流程名直接取 progress 里的（谁发起都同步），空闲才用本地选中状态。
                         !showFullPanel -> FloatingRunBar(
-                            flowName = currentFlowName(),
+                            flowName = if (running) (progress?.flowName?.takeIf { it.isNotBlank() } ?: currentFlowName())
+                                       else currentFlowName(),
                             paused = runState == RunState.PAUSED,
                             active = running,
                             pointerOn = pointerOn,
@@ -504,17 +528,14 @@ class FloatingManager(
         return "${p.stepIndex}/${p.totalSteps} 步 · ${secs}s$loop"
     }
 
-    /** 简化条 👁：切换「运行时显示点击位置」，立即生效 */
+    /**
+     * 简化条 👁：切换「运行时显示点击位置」。
+     * 只写单一数据源 settings.showStepMarker：
+     * - pointerOn 镜像由 showStepMarkerFlow 收集器同步（悬浮条/主界面两处图标永远一致）
+     * - 屏幕上标记的实时显隐 / 恢复由 A11yService 统一处理（和主界面设置开关走同一条路）
+     */
     private fun togglePointer() {
         settings.showStepMarker = !settings.showStepMarker
-        pointerOn = settings.showStepMarker
-        if (pointerOn) {
-            // 重新打开：立即用最近一次标记坐标恢复显示，不等下一步执行
-            A11yService.lastMarkerPos?.let { A11yService.marker.value = it }
-        } else {
-            // 立即收掉屏幕上已有的标记
-            A11yService.marker.value = null
-        }
     }
 
     private fun toggleRecord() {

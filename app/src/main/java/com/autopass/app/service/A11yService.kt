@@ -89,6 +89,20 @@ class A11yService : AccessibilityService() {
         instance = this
         status.value = ServiceStatus.ENABLED
         Log.i(TAG, "无障碍服务已连接")
+
+        // 👁 开关的单一数据源是 settings.showStepMarker（悬浮层 👁 和主界面设置开关都只写它），
+        // 这里统一负责屏幕上执行标记的实时显隐：关 → 立即收掉；开 → 运行/暂停中立即恢复最近坐标
+        scope.launch {
+            app.settings.showStepMarkerFlow.collect { on ->
+                if (on) {
+                    if (runState.value != RunState.IDLE) {
+                        lastMarkerPos?.let { marker.value = it }
+                    }
+                } else {
+                    marker.value = null
+                }
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -97,6 +111,7 @@ class A11yService : AccessibilityService() {
         status.value = ServiceStatus.DISABLED
         runState.value = RunState.IDLE
         progress.value = null
+        runningFlowId.value = null
         recorder?.stop()
         recorder = null
         isRecording.value = false
@@ -164,12 +179,14 @@ class A11yService : AccessibilityService() {
             return
         }
         runningFlow = flow
+        runningFlowId.value = flow.id
         Log.i(TAG, "开始运行流程：${flow.name}（${flow.steps.size} 步）")
         runJob = scope.launch {
             val record = executeFlow(flow)
             app.store.addRun(record)
             app.store.markRun(flow.id)
             runningFlow = null
+            runningFlowId.value = null
             runState.value = RunState.IDLE
             progress.value = null
             showRunningNotification(null)
@@ -183,6 +200,7 @@ class A11yService : AccessibilityService() {
         runJob?.cancel()
         runJob = null
         runningFlow = null
+        runningFlowId.value = null
         runState.value = RunState.IDLE
         progress.value = null
         showRunningNotification(null)
@@ -581,6 +599,12 @@ class A11yService : AccessibilityService() {
         /** 最近一次广播的坐标（px）：👁 关掉再打开时立刻用它恢复显示 */
         @Volatile
         var lastMarkerPos: Pair<Int, Int>? = null
+
+        /**
+         * 正在运行的流程 id。不管运行是从悬浮层还是主界面发起，
+         * 悬浮条都订阅它来同步：显示流程名、暂停时拖准星写回坐标的目标流程。
+         */
+        val runningFlowId = MutableStateFlow<String?>(null)
 
         /** takeRecordedSteps 的锁，保证录制结果只被一方消费 */
         private val recordLock = Any()

@@ -182,5 +182,16 @@ class Settings(context: Context) {
     /** 运行时是否显示「点击位置」准星标记 */
     var showStepMarker: Boolean
         get() = prefs.getBoolean("show_step_marker", true)
-        set(v) = prefs.edit().putBoolean("show_step_marker", v).apply()
+        set(v) {
+            prefs.edit().putBoolean("show_step_marker", v).apply()
+            _showStepMarkerFlow.value = v
+        }
+
+    /**
+     * showStepMarker 的响应式镜像：悬浮条 👁 图标、主界面设置开关、
+     * 执行标记的实时显隐都订阅它，保证三处永远一致。
+     */
+    private val _showStepMarkerFlow =
+        MutableStateFlow(prefs.getBoolean("show_step_marker", true))
+    val showStepMarkerFlow = _showStepMarkerFlow.asStateFlow()
 }

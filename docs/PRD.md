@@ -644,3 +644,17 @@ app/
 > `togglePause()` 继续；已有任务在跑（重跑/换流程）→ `stopRun()` + `startRun()`。③ 全功能面板
 > 标题栏新增「⤢ 收起为悬浮条」按钮（`ManagerScreen.onSwitchCompact`），与悬浮条 ⤢
 > `onSwitchFull` 对偶；运行结束（IDLE）自动回到简化条。
+
+> **v0.1.8 两态状态同步统一**：悬浮条与全功能面板本来就是同一容器的两种形态，这次把所有
+> 跨态 / 跨界面状态收敛为单一数据源 + 订阅：① **👁 指针显隐**：`Settings.showStepMarker`
+> 新增响应式镜像 `showStepMarkerFlow`（setter 同步发流），悬浮条 👁、主界面「设置」开关都只
+> 写它、各自订阅；`A11yService` 也订阅它统一处理屏幕执行标记实时显隐（关 → 立即收掉，开 →
+> 运行/暂停中立即用 `lastMarkerPos` 恢复）——修复主界面改设置悬浮条图标不跟随、准星不即时
+> 消失的问题。② **运行流程身份**：`A11yService` 新增 companion `runningFlowId` StateFlow，
+> `startRun/stopRun/结束/onDestroy` 维护；悬浮条订阅之——不管运行从悬浮层还是主界面发起，
+> 流程名、暂停拖准星写回坐标的目标流程都跟随真实运行流程（修复主界面发起运行后悬浮条显示
+> 旧流程名、坐标写错流程的问题）；运行中悬浮条流程名直接取 `progress.flowName` 兜底。
+> ③ **录制结果消费互斥**：改为按前台归属——App 前台时主界面消费（录制多从全屏编辑器发起），
+> 后台时悬浮层消费，`takeRecordedSteps` 原子取走，杜绝步骤进错流程 / 重复。④ **失效引用
+> 自愈**：flows 每次变化时清理悬浮层的 `currentFlowId` / `editingId` 对已删除流程的引用
+> （自动回退到「上次执行的流程」），删除 / 导入覆盖后两态不再显示「未选择流程」。
