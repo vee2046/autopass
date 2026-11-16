@@ -103,6 +103,7 @@ fun ManagerScreen(
     onOpenFull: () -> Unit,
     onOpenAccessibility: () -> Unit,
     onOpenOverlay: () -> Unit,
+    onSwitchCompact: () -> Unit,
     onDrag: (Float, Float) -> Unit
 ) {
     Column(
@@ -130,6 +131,9 @@ fun ManagerScreen(
                 fontSize = 15.sp,
                 modifier = Modifier.weight(1f)
             )
+            IconButton(onClick = onSwitchCompact, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Default.OpenInFull, "收起为悬浮条", Modifier.size(18.dp))
+            }
             IconButton(onClick = onOpenRuns, modifier = Modifier.size(32.dp)) {
                 Icon(Icons.Default.History, "运行历史", Modifier.size(18.dp))
             }
@@ -210,13 +214,14 @@ fun ManagerScreen(
  * 运行态悬浮条（简化版界面）。
  *
  * 脚本只有「运行 / 停止」两个状态，全部用图标按钮，竖排显示（节约横向屏幕空间）：
- * ⏸/▶ 暂停继续 / ⏹ 停止 / 👁 指针显隐 / ⤢ 切换到全功能面板。
+ * ⏸/▶ 暂停继续（空闲态 ▶ 直接运行） / ⏹ 停止 / 👁 指针显隐 / ⤢ 切换到全功能面板。
  * 整条可拖动。
  */
 @Composable
 fun FloatingRunBar(
     flowName: String,
     paused: Boolean,
+    active: Boolean,
     pointerOn: Boolean,
     progressLine: String?,
     onPauseToggle: () -> Unit,
@@ -245,14 +250,18 @@ fun FloatingRunBar(
             modifier = Modifier.widthIn(max = 80.dp)
         )
         Text(
-            if (paused) "已暂停" else (progressLine ?: "运行中"),
+            when {
+                !active -> "已暂停 · 待运行"
+                paused -> "已暂停"
+                else -> (progressLine ?: "运行中")
+            },
             fontSize = 9.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = 80.dp)
         )
-        if (paused) {
+        if (active && paused) {
             Text(
                 "拖准星调位置",
                 fontSize = 8.sp,
@@ -261,15 +270,19 @@ fun FloatingRunBar(
                 modifier = Modifier.widthIn(max = 80.dp)
             )
         }
-        // ⏸ 暂停 / ▶ 继续：暂停保持执行状态，只暂停脚本
+        // ⏸ 暂停 / ▶ 继续：暂停保持执行状态，只暂停脚本；空闲态 ▶ 直接运行当前流程
         IconButton(
             onClick = onPauseToggle,
             modifier = Modifier.size(40.dp)
         ) {
             Icon(
-                if (paused) Icons.Default.PlayArrow else Icons.Default.Pause,
-                if (paused) "继续" else "暂停", Modifier.size(22.dp),
-                tint = if (paused) MaterialTheme.colorScheme.primary
+                if (active && !paused) Icons.Default.Pause else Icons.Default.PlayArrow,
+                when {
+                    !active -> "运行"
+                    paused -> "继续"
+                    else -> "暂停"
+                }, Modifier.size(22.dp),
+                tint = if (!active || paused) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.onSurface
             )
         }

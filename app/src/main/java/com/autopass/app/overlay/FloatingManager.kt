@@ -91,8 +91,8 @@ class FloatingManager(
     /** 运行简化条的指针显隐状态（镜像 settings.showStepMarker） */
     private var pointerOn by mutableStateOf(true)
 
-    /** 运行中用户手动切到全功能面板（运行结束自动回到简化条） */
-    private var fullDuringRun by mutableStateOf(false)
+    /** 用户手动切到全功能面板（默认简化条；运行结束自动回到简化条） */
+    private var showFullPanel by mutableStateOf(false)
 
     /** 悬浮窗被关闭：用户 ✕，或 App 正在前台。由 refresh() 统一裁决可见性 */
     private var dismissed by mutableStateOf(true)
@@ -100,9 +100,11 @@ class FloatingManager(
     /** 简化条上 ▶ 要运行的流程（最近一次运行/点过的流程） */
     private var currentFlowId by mutableStateOf<String?>(null)
 
+    /** flows 首次加载是否已完成（初始加载上次流程 / 自动建流程只做一次） */
+    private var flowsInited = false
+
     init {
         pointerOn = settings.showStepMarker
-        scope.launch { store.flows.collect { flows = it } }
         scope.launch { store.runs.collect { runs = it } }
         scope.launch {
             A11yService.status.collect {
@@ -113,13 +115,33 @@ class FloatingManager(
         }
         scope.launch { A11yService.runState.collect { s ->
             runState = s
-            if (s == RunState.IDLE) fullDuringRun = false
+            if (s == RunState.IDLE) showFullPanel = false
             refresh()
         } }
         scope.launch { A11yService.progress.collect { progress = it } }
         scope.launch { A11yService.recordedSteps.collect { recordedCount = it.size } }
         // 暂停中拖动执行标记 → 松手后把坐标写回当前步骤
         OverlayHub.get(context).onMarkerDrop = { x, y -> saveMarkerDrop(x, y) }
+
+        // 首次拿到流程数据：加载上次执行的流程；一个流程都没有则自动创建「单击流程」并加载
+        scope.launch { store.flows.collect { list ->
+            flows = list
+            if (!flowsInited) {
+                flowsInited = true
+                if (list.isEmpty()) {
+                    val f = Flow(
+                        name = "单击流程",
+                        description = "自动创建：屏幕中心单击",
+                        steps = listOf(Step(type = StepType.TAP))
+                    )
+                    store.upsertFlow(f)
+                    currentFlowId = f.id
+                } else {
+                    currentFlowId = list.maxByOrNull { it.lastRunAt }?.takeIf { it.lastRunAt > 0 }?.id
+                        ?: list.maxByOrNull { it.updatedAt }?.id
+                }
+            }
+        } }
 
         // 录制状态 → 切录制条；录制结束 → 把录到的步骤并入当前正在编辑的流程。
         // 只在悬浮面板可见时消费；面板隐藏（用户进了完整界面）时留给完整界面处理，避免两边都拿一份。
@@ -158,13 +180,13 @@ class FloatingManager(
         editingId = null
         deleting = null
         showRuns = false
-        fullDuringRun = false
+        showFullPanel = false
     }
 
     /**
      * 可见性总规则：
-     * - 运行 / 录制中 → 只要没被用户关掉就显示（简化条 / 录制条，App 前台也显示，方便随时停）
-     * - 空闲 → App 退到后台才显示全功能面板（主界面就是完整界面，不悬浮）
+     * - 运行 / 录制中 → 只要没被用户关掉就显示（App 前台也显示，方便随时暂停/停止）
+     * - 空闲 → App 退到后台才显示（默认简化条，加载上次执行的流程；全功能面板需手动切换）
      */
     private fun refresh() {
         val running = runState == RunState.RUNNING || runState == RunState.PAUSED
@@ -223,21 +245,6 @@ class FloatingManager(
                             onDrag = ::dragWindow
                         )
 
-                        running && !fullDuringRun -> FloatingRunBar(
-                            flowName = currentFlowName(),
-                            paused = runState == RunState.PAUSED,
-                            pointerOn = pointerOn,
-                            progressLine = runProgressLine(),
-                            onPauseToggle = { A11yService.instance?.togglePause() },
-                            onStop = { A11yService.instance?.stopRun() },
-                            onTogglePointer = { togglePointer() },
-                            onSwitchFull = {
-                                fullDuringRun = true
-                                syncWidth()
-                            },
-                            onDrag = ::dragWindow
-                        )
-
                         deleting != null -> DeleteConfirm(
                             name = deleting!!.name,
                             onCancel = { deleting = null },
@@ -274,6 +281,26 @@ class FloatingManager(
                             onRecord = { toggleRecord() }
                         )
 
+                        // 默认简化条（空闲也显示：加载上次执行的流程，暂停待运行）
+                        !showFullPanel -> FloatingRunBar(
+                            flowName = currentFlowName(),
+                            paused = runState == RunState.PAUSED,
+                            active = running,
+                            pointerOn = pointerOn,
+                            progressLine = runProgressLine(),
+                            onPauseToggle = {
+                                if (running) A11yService.instance?.togglePause()
+                                else runCurrentFromBar()
+                            },
+                            onStop = { A11yService.instance?.stopRun() },
+                            onTogglePointer = { togglePointer() },
+                            onSwitchFull = {
+                                showFullPanel = true
+                                syncWidth()
+                            },
+                            onDrag = ::dragWindow
+                        )
+
                         else -> ManagerScreen(
                             flows = flows,
                             serviceOn = serviceOn,
@@ -282,6 +309,7 @@ class FloatingManager(
                             onRun = { f -> runFlow(f) },
                             onEdit = { f ->
                                 editingId = f.id
+                                showFullPanel = true
                                 setFocusable(true)
                             },
                             onDelete = { f -> deleting = f },
@@ -304,6 +332,7 @@ class FloatingManager(
                                 )
                                 store.upsertFlow(f)
                                 editingId = f.id
+                                showFullPanel = true
                                 setFocusable(true)
                             },
                             onRecord = { toggleRecord() },
@@ -314,6 +343,10 @@ class FloatingManager(
                             onOpenFull = { openFullApp() },
                             onOpenAccessibility = { Permissions.openAccessibilitySettings(context) },
                             onOpenOverlay = { Permissions.openOverlaySettings(context) },
+                            onSwitchCompact = {
+                                showFullPanel = false
+                                syncWidth()
+                            },
                             onDrag = ::dragWindow
                         )
                     }
@@ -368,8 +401,8 @@ class FloatingManager(
     private fun syncWidth() {
         val v = view ?: return
         val p = params ?: return
-        val running = runState == RunState.RUNNING || runState == RunState.PAUSED
-        val compact = recording || (running && !fullDuringRun)
+        // 简化条（默认，空闲/运行都显示）、录制条 → 窄条；仅手动切到全功能面板时才用面板宽度
+        val compact = recording || !showFullPanel
         // 紧凑条竖排：宽度自适应内容，最大化省横向屏幕空间
         val w = if (compact) WindowManager.LayoutParams.WRAP_CONTENT else panelWidth()
         if (p.width != w) {
@@ -403,14 +436,40 @@ class FloatingManager(
     // ------------------------------------------------------------------
 
     private fun runFlow(flow: Flow) {
-        if (!serviceOn) {
+        val svc = A11yService.instance
+        if (!serviceOn || svc == null) {
             Permissions.openAccessibilitySettings(context)
             return
         }
+        val wasFlowId = currentFlowId
         currentFlowId = flow.id
         store.upsertFlow(flow)
-        A11yService.instance?.startRun(flow)
+        when {
+            // 同一流程暂停中 → 点「执行」就是继续
+            runState == RunState.PAUSED && wasFlowId == flow.id -> svc.togglePause()
+            // 已有任务在跑（重跑 / 换流程执行）→ 先停再开
+            runState != RunState.IDLE -> {
+                svc.stopRun()
+                svc.startRun(flow)
+            }
+            else -> svc.startRun(flow)
+        }
         // runState 收集器会切到简化条并刷新可见性
+    }
+
+    /** 简化条 ▶（空闲态）：运行当前/上次执行的流程 */
+    private fun runCurrentFromBar() {
+        val flow = flows.firstOrNull { it.id == resolveCurrentFlowId() } ?: return
+        runFlow(flow)
+    }
+
+    private fun resolveCurrentFlowId(): String? =
+        currentFlowId
+            ?: flows.maxByOrNull { it.lastRunAt }?.takeIf { it.lastRunAt > 0 }?.id
+            ?: flows.maxByOrNull { it.updatedAt }?.id
+
+    private fun currentFlowName(): String {
+        return flows.firstOrNull { it.id == resolveCurrentFlowId() }?.name ?: "未选择流程"
     }
 
     /** 暂停中拖动执行标记松手：把新坐标写回当前步骤（比例坐标），落库并热更新运行副本 */
@@ -436,11 +495,6 @@ class FloatingManager(
             )
         )
         A11yService.instance?.updateRunningStep(idx, updated)
-    }
-
-    private fun currentFlowName(): String {
-        val id = currentFlowId ?: flows.maxByOrNull { it.updatedAt }?.id
-        return flows.firstOrNull { it.id == id }?.name ?: "未选择流程"
     }
 
     private fun runProgressLine(): String? {

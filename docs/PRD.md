@@ -633,3 +633,14 @@ app/
 > 回比例坐标（0..1）写回当前步骤的 `params.x/y`（store 落库），并调用
 > `A11yService.updateRunningStep()` 热更新运行副本（`executeFlow` 每步从 `runningFlow` 取最新
 > 步骤），▶ 恢复后立即用新坐标执行。恢复运行后 marker 自动变回不可触摸。
+
+> **v0.1.7 简化条为默认形态 + 全功能面板回切按钮 + 暂停中「执行」可继续**：① 悬浮窗**默认显示
+> 简化条**（不再区分空闲/运行两种默认）：首次加载流程数据时自动选中上次执行的流程
+> （`lastRunAt` 最新，否则 `updatedAt` 最新），显示「已暂停 · 待运行」，▶ 直接运行；一个流程都
+> 没有时自动创建「单击流程」（屏幕中心 TAP，`StepParams` 默认 x=y=0.5）。`FloatingManager` 用
+> `showFullPanel` 取代原 `fullDuringRun`（空闲也默认简化条），⤢ / 标题栏回切按钮控制。② 修复
+> 暂停后全功能面板「执行按钮没反应」：原 `A11yService.startRun()` 在 `runJob` 活跃时直接
+> return（"已有任务正在运行"），`FloatingManager.runFlow()` 现在按状态分派——同一流程暂停中 →
+> `togglePause()` 继续；已有任务在跑（重跑/换流程）→ `stopRun()` + `startRun()`。③ 全功能面板
+> 标题栏新增「⤢ 收起为悬浮条」按钮（`ManagerScreen.onSwitchCompact`），与悬浮条 ⤢
+> `onSwitchFull` 对偶；运行结束（IDLE）自动回到简化条。
