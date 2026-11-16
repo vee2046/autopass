@@ -89,6 +89,11 @@ fun ManagerScreen(
     serviceOn: Boolean,
     overlayOk: Boolean,
     recording: Boolean,
+    runActive: Boolean,
+    runPaused: Boolean,
+    runFlowName: String?,
+    onPauseToggle: () -> Unit,
+    onStopRun: () -> Unit,
     onRun: (Flow) -> Unit,
     onEdit: (Flow) -> Unit,
     onDelete: (Flow) -> Unit,
@@ -142,17 +147,35 @@ fun ManagerScreen(
             }
         }
 
-        // 状态
+        // 状态行：运行/暂停中在右侧显示运行控制按钮，控制的是正在执行的流程（单一数据源 A11yService.runState）
         val statusText = when {
             !serviceOn -> "⚠ 无障碍未开启，无法执行"
             recording -> "● 录制中"
+            runActive -> if (runPaused) "● 已暂停 · ${runFlowName ?: ""}" else "● 运行中 · ${runFlowName ?: ""}"
             else -> "● 已就绪 · ${flows.size} 个流程"
         }
-        Text(
-            statusText,
-            fontSize = 12.sp,
-            color = if (!serviceOn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                statusText,
+                fontSize = 12.sp,
+                color = if (!serviceOn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f)
+            )
+            if (runActive) {
+                IconButton(onClick = onPauseToggle, modifier = Modifier.size(28.dp)) {
+                    Icon(
+                        if (runPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                        if (runPaused) "继续" else "暂停",
+                        Modifier.size(18.dp),
+                        tint = if (runPaused) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                IconButton(onClick = onStopRun, modifier = Modifier.size(28.dp)) {
+                    Icon(Icons.Default.Stop, "停止", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
 
         if (!serviceOn || !overlayOk) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -9,6 +9,7 @@ import android.view.WindowManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.setViewTreeLifecycleOwner
@@ -119,7 +120,8 @@ class FloatingManager(
         }
         scope.launch { A11yService.runState.collect { s ->
             runState = s
-            if (s == RunState.IDLE) showFullPanel = false
+            // 运行结束回简化条；但如果是「进编辑页自动停止」导致的 IDLE，用户还在编辑页，保留面板
+            if (s == RunState.IDLE && editingId == null) showFullPanel = false
             refresh()
         } }
         scope.launch { A11yService.progress.collect { progress = it } }
@@ -129,6 +131,17 @@ class FloatingManager(
         // （显示流程名、暂停时拖准星写回坐标的目标流程）。停止后保留最后一次运行的流程。
         scope.launch {
             A11yService.runningFlowId.collect { id -> if (id != null) currentFlowId = id }
+        }
+
+        // 进入编辑页自动停止正在执行的流程：编辑数据与运行副本隔离，
+        // 一旦进入编辑态运行必须终止（runState IDLE → 简化条/面板状态同步回落）。
+        // snapshotFlow 覆盖所有 editingId 赋值入口（编辑 / 新建 / 录制并流程）。
+        scope.launch {
+            snapshotFlow { editingId }.collect { id ->
+                if (id != null && A11yService.runState.value != RunState.IDLE) {
+                    A11yService.instance?.stopRun()
+                }
+            }
         }
 
         // 👁 指针显隐单一数据源是 settings.showStepMarkerFlow：
@@ -355,6 +368,11 @@ class FloatingManager(
                             serviceOn = serviceOn,
                             overlayOk = Settings.canDrawOverlays(context) || serviceOn,
                             recording = recording,
+                            runActive = running,
+                            runPaused = runState == RunState.PAUSED,
+                            runFlowName = if (running) (progress?.flowName?.takeIf { it.isNotBlank() } ?: currentFlowName()) else null,
+                            onPauseToggle = { A11yService.instance?.togglePause() },
+                            onStopRun = { A11yService.instance?.stopRun() },
                             onRun = { f -> runFlow(f) },
                             onEdit = { f ->
                                 editingId = f.id
