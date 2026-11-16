@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AutoPass 状态地图 · v0.1.11</title>
+<style>
+  :root{
+    --bg:#0e1220; --panel:#171c2e; --panel2:#1e2540; --line:#2c3554;
+    --text:#e8ecf7; --dim:#9aa5c4; --pri:#2e5bff; --pri-soft:rgba(46,91,255,.16);
+    --ok:#37c98b; --warn:#ffb300; --err:#ff5470; --yellow:#fff200;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;padding:24px}
+  h1{font-size:22px;margin-bottom:4px}
+  h1 .v{color:var(--pri);font-weight:700}
+  .sub{color:var(--dim);font-size:12px;margin-bottom:20px}
+  h2{font-size:16px;margin:26px 0 10px;padding-left:10px;border-left:3px solid var(--pri)}
+  h3{font-size:13px;color:var(--dim);margin:14px 0 6px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+  /* 状态节点 */
+  .state{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px;cursor:pointer;transition:.15s}
+  .state:hover{border-color:var(--pri)}
+  .state.active{border-color:var(--pri);box-shadow:0 0 0 2px var(--pri-soft)}
+  .state .tag{font-size:10px;padding:1px 7px;border-radius:8px;margin-left:6px;vertical-align:2px}
+  .tag.idle{background:rgba(55,201,139,.15);color:var(--ok)}
+  .tag.run{background:rgba(46,91,255,.2);color:#8fa8ff}
+  .tag.pause{background:rgba(255,179,0,.15);color:var(--warn)}
+  .tag.rec{background:rgba(255,84,112,.15);color:var(--err)}
+  .state .desc{color:var(--dim);font-size:12px;margin-top:4px}
+  /* 按钮芯片 */
+  .chip{display:inline-block;font-size:11px;padding:2px 9px;border-radius:9px;margin:3px 4px 0 0;
+        background:rgba(255,255,255,.06);border:1px solid var(--line);white-space:nowrap}
+  .chip b{color:#cdd8ff;font-weight:600}
+  .chip.dis{opacity:.35;text-decoration:line-through}
+  .chip.new{border-color:var(--ok);color:var(--ok)}
+  .chip.del{border-color:var(--err);color:var(--err);opacity:.55;text-decoration:line-through}
+  /* 明细面板 */
+  #detail{background:var(--panel);border:1px solid var(--pri);border-radius:12px;padding:16px;margin:14px 0;min-height:80px}
+  #detail .t{font-weight:700;margin-bottom:6px}
+  #detail table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}
+  #detail td{padding:4px 8px;border-top:1px solid var(--line);vertical-align:top}
+  #detail td:first-child{color:var(--dim);white-space:nowrap}
+  /* 表格 */
+  table.map{width:100%;border-collapse:collapse;font-size:12px;background:var(--panel);border-radius:10px;overflow:hidden}
+  table.map th,table.map td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  table.map th{background:var(--panel2);color:var(--dim);font-weight:600;white-space:nowrap}
+  table.map tr:last-child td{border-bottom:none}
+  .mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;color:#8fa8ff}
+  .arrow{color:var(--pri);font-weight:700}
+  .flowline{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px}
+  .flowline .node{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:4px 10px}
+  .flowline .node.hot{border-color:var(--pri)}
+  .legend{font-size:11px;color:var(--dim);margin-top:6px}
+  .note{background:rgba(46,91,255,.08);border:1px solid rgba(46,91,255,.3);border-radius:10px;padding:10px 14px;font-size:12px;margin:10px 0}
+  .phone{display:inline-block;width:150px;background:#0a0e18;border:1px solid var(--line);border-radius:14px;padding:10px;font-size:11px;vertical-align:top}
+  .phone .bar{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px;margin-top:6px}
+  .phone .tit{font-weight:700;text-align:center;color:#cdd8ff}
+  .vbar{display:inline-block;width:34px;background:#0a0e18;border:1px solid var(--line);border-radius:10px;padding:4px 0;text-align:center;font-size:13px;vertical-align:top}
+  .vbar div{padding:3px 0;border-radius:6px;margin:1px 2px;background:rgba(255,255,255,.05)}
+</style>
+</head>
+<body>
+
+<h1>AutoPass 状态地图 <span class="v">v0.1.11</span></h1>
+<div class="sub">一个悬浮窗 · 两个主状态（简化条 ⇄ 全功能面板）+ 录制条 · 点击任意状态卡片查看按钮明细 · 生成于全局功能梳理</div>
+
+<div class="note">
+  <b>本次修改（v0.1.11）：</b>
+  ① 全功能面板移除「◎ 准星」按钮（取点工具只保留在 <b>编辑页</b> 和 <b>录制条</b> 这两个有明确目标流程的语境）；
+  ② 简化条 👁 在任何状态按下都有可见反馈：运行/暂停中屏幕标记实时显隐，空闲时悬浮条弹出「点击位置标记：开/关」提示条（1.8s 自动消失）——修复空闲态按了没反应的错觉。
+</div>
+
+<!-- ============ 悬浮层状态机 ============ -->
+<h2>一、悬浮层状态机（FloatingManager · 单窗口单 ComposeView）</h2>
+<div class="grid" id="floatStates">
+
+  <div class="state" data-k="bar-idle">
+    <b>简化条 · 空闲</b><span class="tag idle">默认态</span>
+    <div class="desc">App 退后台 / 未运行时显示。窄条竖排，整条可拖动，初始位置左侧垂直居中</div>
+    <div>
+      <span class="chip"><b>▶</b> 运行当前流程</span>
+      <span class="chip"><b>⏹</b> 提示「没有正在运行的流程」</span>
+      <span class="chip new"><b>👁</b> 切换标记 + 弹提示</span>
+      <span class="chip"><b>⤢</b> 切全功能面板</span>
+    </div>
+  </div>
+
+  <div class="state" data-k="bar-run">
+    <b>简化条 · 运行中</b><span class="tag run">RUNNING</span>
+    <div class="desc">执行时自动出现（App 前台也显示）。显示流程名 + 进度行「n/N 步 · xs · i/j 轮」</div>
+    <div>
+      <span class="chip"><b>⏸</b> 暂停（保持执行状态）</span>
+      <span class="chip"><b>⏹</b> 停止</span>
+      <span class="chip"><b>👁</b> 标记实时显隐</span>
+      <span class="chip"><b>⤢</b> 切面板</span>
+    </div>
+  </div>
+
+  <div class="state" data-k="bar-pause">
+    <b>简化条 · 已暂停</b><span class="tag pause">PAUSED</span>
+    <div class="desc">显示「已暂停」+ 提示「拖准星调位置」。明黄标记变可拖动</div>
+    <div>
+      <span class="chip"><b>▶</b> 继续</span>
+      <span class="chip"><b>⏹</b> 停止</span>
+      <span class="chip"><b>👁</b> 标记实时显隐</span>
+      <span class="chip"><b>⤢</b> 切面板</span>
+      <span class="chip"><b>拖标记</b> 松手自动保存坐标</span>
+    </div>
+  </div>
+
+  <div class="state" data-k="panel">
+    <b>全功能面板</b><span class="tag idle">未运行</span><span class="tag run">运行/暂停也可停留</span>
+    <div class="desc">列表 + 状态行。⤡ 从简化条或手动切换进入；运行/暂停中状态行内嵌运行控制</div>
+    <div>
+      <span class="chip">标题栏拖动整窗</span>
+      <span class="chip"><b>⤢</b> 收起为悬浮条</span>
+      <span class="chip"><b>⏱</b> 运行历史</span>
+      <span class="chip"><b>⚙</b> 打开完整 App</span>
+      <span class="chip new">◎ 准星（已移除）</span>
+      <span class="chip"><b>每条流程</b> ▶运行 ✎编辑 ⧉复制 ★收藏 🗑删除</span>
+      <span class="chip"><b>＋新建</b></span>
+      <span class="chip"><b>●录制</b></span>
+      <span class="chip"><b>导出/导入</b></span>
+    </div>
+  </div>
+
+  <div class="state" data-k="editor">
+    <b>悬浮编辑页</b><span class="tag run">进入即停止运行</span>
+    <div class="desc">编辑/新建流程。任何改动立即落库（自动保存），外部改动实时同步回显</div>
+    <div>
+      <span class="chip"><b>←</b> 返回列表</span>
+      <span class="chip"><b>✓</b> 保存并返回</span>
+      <span class="chip"><b>重命名</b>（回前台输入）</span>
+      <span class="chip">循环模式/次数</span>
+      <span class="chip">步骤：开关/上移/下移/删除/展开参数</span>
+      <span class="chip"><b>◎准星取点</b> / <b>●录制</b></span>
+      <span class="chip">数字 −/+ 微调，精确输入回前台</span>
+    </div>
+  </div>
+
+  <div class="state" data-k="runs">
+    <b>运行历史页</b><span class="tag idle">面板子页</span>
+    <div class="desc">⏱ 进入。逐条展开看步骤结果</div>
+    <div><span class="chip"><b>←</b> 返回</span><span class="chip"><b>清空</b></span></div>
+  </div>
+
+  <div class="state" data-k="del">
+    <b>删除确认</b><span class="tag idle">面板子页</span>
+    <div class="desc">普通布局替换整面板（系统窗口不能用 AlertDialog，会 BadTokenException）</div>
+    <div><span class="chip"><b>取消</b></span><span class="chip"><b>删除</b> 不可撤销</span></div>
+  </div>
+
+  <div class="state" data-k="rec">
+    <b>录制条</b><span class="tag rec">RECORDING</span>
+    <div class="desc">录制时替换悬浮窗。录到的步骤在录制结束时并入正在编辑的流程（没有则新建「录制流程」）</div>
+    <div>
+      <span class="chip"><b>●录制中 · 已录 N 步</b></span>
+      <span class="chip"><b>◎</b> 准星取点</span>
+      <span class="chip"><b>✓</b> 完成录制</span>
+    </div>
+  </div>
+</div>
+<div id="detail"><div class="t">👆 点击上方任意状态卡片查看：触发条件 / 按钮明细 / 数据源</div></div>
+
+<!-- ============ 状态转换 ============ -->
+<h2>二、状态转换关系</h2>
+<div class="card">
+  <h3>悬浮窗出现 / 消失（refresh() 统一裁决）</h3>
+  <div class="flowline">
+    <span class="node">App 前台 · 空闲</span><span class="arrow">→退后台</span>
+    <span class="node hot">简化条(空闲)</span><span class="arrow">→运行</span>
+    <span class="node hot">简化条(运行)</span><span class="arrow">→⏸</span>
+    <span class="node hot">简化条(暂停)</span><span class="arrow">→⏹/跑完</span>
+    <span class="node hot">简化条(空闲)</span>
+  </div>
+  <div class="flowline" style="margin-top:8px">
+    <span class="node hot">简化条</span><span class="arrow">→⤢ 或点流程编辑</span>
+    <span class="node hot">全功能面板</span><span class="arrow">→⤢收起 / 运行结束自动回落</span>
+    <span class="node hot">简化条</span>
+    <span style="color:var(--dim)">· 面板内 ⏱→历史页 · 🗑→删除确认 · ✎→编辑页</span>
+  </div>
+  <div class="flowline" style="margin-top:8px">
+    <span class="node">任意悬浮态</span><span class="arrow">→开始录制</span>
+    <span class="node hot">录制条</span><span class="arrow">→✓完成</span>
+    <span class="node">并入编辑流程 → 编辑页</span>
+  </div>
+  <div class="legend">规则：运行/录制中只要没被关掉就显示（App 前台也在）；空闲时 App 前台隐藏、退后台显示；
+    编辑页进入会自动 stopRun()，且由 IDLE 引起的回落只在「不在编辑页」时才收回简化条（防止编辑页被闪回）。</div>
+</div>
+
+<!-- ============ 按钮矩阵 ============ -->
+<h2>三、按钮 × 状态可用性矩阵（12 场景核对）</h2>
+<table class="map">
+  <tr><th>操作</th><th>简化条·空闲</th><th>简化条·运行</th><th>简化条·暂停</th><th>全功能面板</th><th>悬浮编辑页</th></tr>
+  <tr><td><b>▶ 运行/继续</b></td><td>运行当前流程</td><td>—（显示⏸）</td><td>继续执行</td><td>状态行内 ⏸/▶ 控制运行中流程；列表 ▶ 运行该条（重跑/换流程=先停再开）</td><td>—（进入即停止运行）</td></tr>
+  <tr><td><b>⏸ 暂停</b></td><td>—</td><td>暂停，保持执行状态</td><td>—（显示▶）</td><td>状态行内 ⏸</td><td>—</td></tr>
+  <tr><td><b>⏹ 停止</b></td><td>弹提示「没有运行中流程」</td><td>停止</td><td>停止</td><td>状态行内 ⏹</td><td>—（自动停止）</td></tr>
+  <tr><td><b>👁 指针显隐</b></td><td>切换设置 + <b>弹提示条</b></td><td>标记实时显隐</td><td>标记实时显隐</td><td>—（走设置页）</td><td>—</td></tr>
+  <tr><td><b>◎ 准星取点</b></td><td>—</td><td>—</td><td>—</td><td class="mono">已移除 v0.1.11</td><td>取点写入当前编辑流程</td></tr>
+  <tr><td><b>编辑/新建</b></td><td>—</td><td>—</td><td>—</td><td>进入并自动停止运行</td><td>—</td></tr>
+  <tr><td><b>录制</b></td><td>—</td><td>—</td><td>—</td><td>●开始/完成录制</td><td>●录制并追加到本流程</td></tr>
+</table>
+
+<!-- ============ 全局覆盖窗口 ============ -->
+<h2>四、全局覆盖窗口（OverlayController · 独立于悬浮两态）</h2>
+<div class="grid">
+  <div class="card">
+    <b>执行位置标记（明黄准星）</b>
+    <div class="desc" style="color:var(--dim);font-size:12px">运行时跟随当前 TAP/LONG_PRESS/SWIPE 步骤坐标，40dp 圆盘，黑色十字，明黄实心</div>
+    <div>
+      <span class="chip">挂 <b>TYPE_ACCESSIBILITY_OVERLAY</b>（游戏 setHideOverlayWindows 藏不掉）</span>
+      <span class="chip">👁 / 设置页开关实时显隐</span>
+      <span class="chip">暂停中可拖动 → 松手写回当前步骤坐标（落库 + 热更新运行副本）</span>
+      <span class="chip">WAIT/KEY 等步骤自动收起</span>
+    </div>
+  </div>
+  <div class="card">
+    <b>取点准星 + 工具面板</b>
+    <div class="desc" style="color:var(--dim);font-size:12px">从编辑页 ◎ 或录制条 ◎ 打开。蓝色准星可拖，面板显示 X/Y 百分比+像素</div>
+    <div>
+      <span class="chip">模式：点击 / 长按 / 滑动起点 / 滑动终点</span>
+      <span class="chip">方向键微调（每次 1%）</span>
+      <span class="chip"><b>添加</b> 写入目标流程</span>
+      <span class="chip"><b>隐藏/显示</b> <b>关闭</b></span>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 全屏 App ============ -->
+<h2>五、全屏 App（MainActivity · 前台时悬浮窗让位）</h2>
+<div style="text-align:center">
+  <div class="phone"><div class="tit">Home 流程列表</div>
+    <div class="bar">流程卡片：▶✎⧉★🗑</div>
+    <div class="bar">＋新建 · ●录制 · ◎准星 · 导出/导入 · ⏱历史 · ⚙设置</div>
+  </div>
+  <span class="arrow"> ⇄ </span>
+  <div class="phone"><div class="tit">Editor 编辑器</div>
+    <div class="bar">步骤列表+参数（完整键盘）</div>
+    <div class="bar">外部写入实时同步（准星拖动/录制追加）</div>
+  </div>
+  <span class="arrow"> ⇄ </span>
+  <div class="phone"><div class="tit">Settings 设置</div>
+    <div class="bar">执行参数 / 手势间隔 / 显示点击位置开关（与 👁 同一数据源）</div>
+  </div>
+  <span class="arrow"> ⇄ </span>
+  <div class="phone"><div class="tit">Runs 运行历史</div>
+    <div class="bar">与悬浮历史页同一数据源 runs</div>
+  </div>
+</div>
+<div class="legend" style="margin-top:8px">退后台 → 悬浮窗接管；前台恢复 → 悬浮窗让位（运行/暂停中除外，简化条保持可见以便随时 ⏸/⏹）。</div>
+
+<!-- ============ 数据源表 ============ -->
+<h2>六、数据 ↔ 渲染单一数据源对照</h2>
+<table class="map">
+  <tr><th>UI 元素</th><th>数据源</th><th>同步方式</th></tr>
+  <tr><td>悬浮两态切换</td><td class="mono">runState / isRecording / MainActivity.isForeground / dismissed</td><td>collect → refresh() 统一裁决</td></tr>
+  <tr><td>进度行（悬浮条/面板状态行）</td><td class="mono">A11yService.progress</td><td>collect；500ms 心跳刷新耗时，暂停时冻结</td></tr>
+  <tr><td>流程名（运行中）</td><td class="mono">progress.flowName → runningFlowId → currentFlowId</td><td>谁发起运行都同步</td></tr>
+  <tr><td>👁 图标状态（悬浮条）</td><td class="mono">settings.showStepMarkerFlow</td><td>collect 镜像 pointerOn</td></tr>
+  <tr><td>标记窗口显隐</td><td class="mono">A11yService.marker (StateFlow)</td><td>OverlayController collect；👁 关→null，开→lastMarkerPos 立即恢复</td></tr>
+  <tr><td>列表/编辑页内容</td><td class="mono">store.flows (JSON 落库)</td><td>collect；编辑自动保存，外部改动覆盖回显</td></tr>
+  <tr><td>运行历史</td><td class="mono">store.runs</td><td>collect（悬浮历史页与全屏 Runs 同源）</td></tr>
+  <tr><td>暂停拖标记写回</td><td class="mono">onMarkerDrop → store.upsertFlow + updateRunningStep</td><td>落库 + 运行副本热更新，executeFlow 每步取最新</td></tr>
+  <tr><td>瞬时消息（错误/提示）</td><td class="mono">A11yService.message + 本地 barMsg</td><td>collect，2.5s/1.8s 自动清除</td></tr>
+</table>
+
+<script>
+const D = {
+  "bar-idle": {t:"简化条 · 空闲", rows:[
+    ["出现时机","App 退到后台且无任务执行（默认态）；悬浮窗初始位置屏幕左侧垂直居中，整条可拖动"],
+    ["▶ 运行","运行当前流程（上次执行过的；首次使用自动创建「单击流程」）"],
+    ["⏹ 停止","空闲时按下 → 弹提示「当前没有正在运行的流程」"],
+    ["👁 指针显隐","切换「运行时显示点击位置」设置；<b>空闲时弹提示条「点击位置标记：开/关」1.8s</b>（v0.1.11 新增）"],
+    ["⤢ 切换","进入全功能面板"],
+    ["数据源","currentFlowId / store.flows；message 行显示 A11yService.message + barMsg"]]},
+  "bar-run": {t:"简化条 · 运行中", rows:[
+    ["出现时机","startRun 后自动出现（App 前台也显示）"],
+    ["⏸ 暂停","暂停脚本执行但不变成非执行状态；进度心跳同时冻结"],
+    ["⏹ 停止","终止本次运行 → 回到空闲"],
+    ["👁","运行/暂停中屏幕标记立即显/隐（关→收掉，开→最近坐标恢复）"],
+    ["⤢","切到全功能面板（运行控制仍可在面板状态行操作）"],
+    ["显示","流程名 + 「n/N 步 · xs · i/j 轮」进度行；错误消息显示 2.5s"]]},
+  "bar-pause": {t:"简化条 · 已暂停", rows:[
+    ["▶ 继续","从暂停处继续执行"],
+    ["拖准星","明黄标记变为可拖动，松手自动把坐标写回当前步骤并落库（热更新运行副本）"],
+    ["提示","状态行显示「已暂停」+「拖准星调位置」"]]},
+  "panel": {t:"全功能面板", rows:[
+    ["进入","简化条 ⤢ / 点流程 ✎编辑 / ＋新建"],
+    ["状态行","空闲：●已就绪·N 个流程；运行/暂停：●运行中·流程名 + <b>⏸/▶ 与 ⏹（控制正在执行的流程）</b>"],
+    ["标题栏","拖动整窗 · ⤢收起为悬浮条 · ⏱历史 · ⚙打开完整 App"],
+    ["流程卡片","▶运行（暂停中同流程=继续；运行中=先停再开）✎编辑 ⧉复制 ★收藏 🗑删除"],
+    ["底部","＋新建 · ●录制 · 导出 / 导入"],
+    ["◎ 准星按钮","<b>v0.1.11 移除</b>（取点保留在编辑页与录制条语境中）"],
+    ["权限提示","无障碍/悬浮窗未开时显示「开无障碍」「开悬浮窗」按钮"]]},
+  "editor": {t:"悬浮编辑页", rows:[
+    ["进入即停","snapshotFlow(editingId) 监听：进入编辑页自动 stopRun()（编辑数据与运行副本隔离）"],
+    ["自动保存","悬浮层无键盘，每次改动立即落库 store.upsertFlow"],
+    ["◎准星取点","打开取点准星，取到的点追加到当前编辑流程"],
+    ["●录制","进入录制态，结束后步骤并入本流程"],
+    ["精确输入","数字/文本输入回前台 MainActivity 原生对话框，写完自动同步回来"],
+    ["保存/返回","✓ 保存并返回列表；← 返回（不丢数据，已自动保存）"]]},
+  "runs": {t:"运行历史页", rows:[["进入","面板标题栏 ⏱"],["内容","每次运行：流程名/状态/各步骤结果，可展开"],["清空","清空 runs.json"]]},
+  "del": {t:"删除确认", rows:[["触发","列表 🗑"],["取消","回列表"],["删除","不可撤销；正在编辑/当前流程引用自动清理"]]},
+  "rec": {t:"录制条", rows:[
+    ["进入","面板 ●录制 / 编辑页 ●录制 → A11yService 录制模式"],
+    ["◎ 准星取点","录制中途手动补点（写入录制流程）"],
+    ["✓ 完成","结束录制；步骤并入正在编辑的流程（没有则新建「录制流程」）；App 前台时留给全屏编辑器消费"]]}
+};
+document.querySelectorAll('.state').forEach(el=>{
+  el.addEventListener('click',()=>{
+    document.querySelectorAll('.state').forEach(e=>e.classList.remove('active'));
+    el.classList.add('active');
+    const d=D[el.dataset.k];
+    document.getElementById('detail').innerHTML =
+      `<div class="t">${d.t}</div><table>${d.rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>`;
+  });
+});
+</script>
+</body>
+</html>

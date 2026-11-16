@@ -108,6 +108,10 @@ class FloatingManager(
     /** A11yService 的瞬时消息（错误提示等）：悬浮条上显示 2.5s 后自动清除 */
     private var msg by mutableStateOf<String?>(null)
 
+    /** 悬浮条本地的瞬时反馈（如 👁 开关状态提示），显示 1.8s 后自动清除 */
+    private var barMsg by mutableStateOf<String?>(null)
+    private var barMsgJob: kotlinx.coroutines.Job? = null
+
     init {
         pointerOn = settings.showStepMarker
         scope.launch { store.runs.collect { runs = it } }
@@ -343,7 +347,7 @@ class FloatingManager(
                             active = running,
                             pointerOn = pointerOn,
                             progressLine = runProgressLine(),
-                            message = msg,
+                            message = barMsg ?: msg,
                             onPauseToggle = {
                                 if (running) A11yService.instance?.togglePause()
                                 else runCurrentFromBar()
@@ -403,7 +407,6 @@ class FloatingManager(
                                 setFocusable(true)
                             },
                             onRecord = { toggleRecord() },
-                            onCrosshair = { openCrosshair() },
                             onOpenRuns = { showRuns = true },
                             onExport = { requestFileAction(MainActivity.EXTRA_EXPORT) },
                             onImport = { requestFileAction(MainActivity.EXTRA_IMPORT) },
@@ -576,9 +579,17 @@ class FloatingManager(
      * 只写单一数据源 settings.showStepMarker：
      * - pointerOn 镜像由 showStepMarkerFlow 收集器同步（悬浮条/主界面两处图标永远一致）
      * - 屏幕上标记的实时显隐 / 恢复由 A11yService 统一处理（和主界面设置开关走同一条路）
+     * - 任何时刻按下都有可见反馈：运行/暂停中屏幕标记立即显/隐；
+     *   空闲时屏幕上没有标记，所以在悬浮条上弹一条状态提示，避免「点了没反应」的错觉
      */
     private fun togglePointer() {
         settings.showStepMarker = !settings.showStepMarker
+        barMsg = if (settings.showStepMarker) "点击位置标记：开" else "点击位置标记：关"
+        barMsgJob?.cancel()
+        barMsgJob = scope.launch {
+            delay(1800)
+            if (barMsg != null) barMsg = null
+        }
     }
 
     private fun toggleRecord() {

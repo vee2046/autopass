@@ -101,7 +101,6 @@ fun ManagerScreen(
     onToggleFavorite: (Flow) -> Unit,
     onNew: () -> Unit,
     onRecord: () -> Unit,
-    onCrosshair: () -> Unit,
     onOpenRuns: () -> Unit,
     onExport: () -> Unit,
     onImport: () -> Unit,
@@ -223,7 +222,6 @@ fun ManagerScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             MiniButton("＋ 新建", onNew, primary = true)
             MiniButton(if (recording) "● 完成录制" else "● 录制", onRecord)
-            MiniButton("◎ 准星", onCrosshair)
         }
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
