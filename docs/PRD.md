@@ -658,3 +658,13 @@ app/
 > 后台时悬浮层消费，`takeRecordedSteps` 原子取走，杜绝步骤进错流程 / 重复。④ **失效引用
 > 自愈**：flows 每次变化时清理悬浮层的 `currentFlowId` / `editingId` 对已删除流程的引用
 > （自动回退到「上次执行的流程」），删除 / 导入覆盖后两态不再显示「未选择流程」。
+
+> **v0.1.9 数据-渲染同步补全**：① **进度时间心跳**：`elapsedMs` 此前只在每步开始时算一次，
+> 长 WAIT / 重复执行 / 循环间隔期间悬浮条耗时冻结。`startRun` 内加独立心跳协程，每 500ms
+> 重发 `progress`（`elapsedMs = 墙钟 - startedAt - pausedTotalMs`）；`togglePause` 记录暂停
+> 区间（`pauseStartedAt` / `pausedTotalMs`），暂停时时间冻结、恢复后连续计时不跳变。
+> ② **主界面编辑器外部同步**：`EditorScreen` 此前只有 `incomingSteps` 一个同步口——外部改
+> store（暂停拖准星写回坐标）后本地不跟随，点「保存」会用旧数据覆盖。现在保留 `base`
+> 快照做脏检测：本地无未保存改动 → 整体采纳外部最新；有未保存改动 → 用户编辑优先。
+> ③ **消息渲染**：悬浮条新增 message 行，`A11yService.message` 在悬浮条显示 2.5s 后自动
+> 清除；空闲条 ⏹ 改为提示「当前没有正在运行的流程」而不是静默无反应。

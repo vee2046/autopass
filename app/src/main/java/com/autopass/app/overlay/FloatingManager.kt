@@ -37,6 +37,7 @@ import com.autopass.app.util.Permissions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -103,6 +104,9 @@ class FloatingManager(
     /** flows 首次加载是否已完成（初始加载上次流程 / 自动建流程只做一次） */
     private var flowsInited = false
 
+    /** A11yService 的瞬时消息（错误提示等）：悬浮条上显示 2.5s 后自动清除 */
+    private var msg by mutableStateOf<String?>(null)
+
     init {
         pointerOn = settings.showStepMarker
         scope.launch { store.runs.collect { runs = it } }
@@ -132,6 +136,20 @@ class FloatingManager(
         // （屏幕上标记的实时显隐由 A11yService 统一处理）
         scope.launch {
             settings.showStepMarkerFlow.collect { on -> pointerOn = on }
+        }
+
+        // 瞬时消息（如「已有任务正在运行」）在悬浮条上短暂显示，超时自动清除
+        scope.launch {
+            A11yService.message.collect { m ->
+                msg = m
+                if (m != null) {
+                    delay(2500)
+                    if (msg == m) {
+                        msg = null
+                        A11yService.message.value = null
+                    }
+                }
+            }
         }
 
         // 暂停中拖动执行标记 → 松手后把坐标写回当前步骤
@@ -312,11 +330,18 @@ class FloatingManager(
                             active = running,
                             pointerOn = pointerOn,
                             progressLine = runProgressLine(),
+                            message = msg,
                             onPauseToggle = {
                                 if (running) A11yService.instance?.togglePause()
                                 else runCurrentFromBar()
                             },
-                            onStop = { A11yService.instance?.stopRun() },
+                            onStop = {
+                                if (runState == RunState.IDLE) {
+                                    A11yService.message.value = "当前没有正在运行的流程"
+                                } else {
+                                    A11yService.instance?.stopRun()
+                                }
+                            },
                             onTogglePointer = { togglePointer() },
                             onSwitchFull = {
                                 showFullPanel = true

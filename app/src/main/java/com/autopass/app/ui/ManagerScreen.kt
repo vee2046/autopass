@@ -224,6 +224,7 @@ fun FloatingRunBar(
     active: Boolean,
     pointerOn: Boolean,
     progressLine: String?,
+    message: String? = null,
     onPauseToggle: () -> Unit,
     onStop: () -> Unit,
     onTogglePointer: () -> Unit,
@@ -267,6 +268,16 @@ fun FloatingRunBar(
                 fontSize = 8.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
+                modifier = Modifier.widthIn(max = 80.dp)
+            )
+        }
+        message?.let {
+            Text(
+                it,
+                fontSize = 8.sp,
+                color = MaterialTheme.colorScheme.error,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.widthIn(max = 80.dp)
             )
         }

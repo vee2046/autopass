@@ -35,6 +35,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -79,6 +80,14 @@ class A11yService : AccessibilityService() {
     @Volatile
     private var runningFlow: Flow? = null
 
+    /** 本次运行累计暂停的毫秒数：运行时长 = 墙钟 - 暂停时长，暂停期间时间冻结 */
+    @Volatile
+    private var pausedTotalMs = 0L
+
+    /** 进入暂停的时刻；0 = 当前不处于暂停 */
+    @Volatile
+    private var pauseStartedAt = 0L
+
     /** 录制器：全屏触摸层 */
     private var recorder: TouchRecorder? = null
 
@@ -112,6 +121,7 @@ class A11yService : AccessibilityService() {
         runState.value = RunState.IDLE
         progress.value = null
         runningFlowId.value = null
+        pauseStartedAt = 0L
         recorder?.stop()
         recorder = null
         isRecording.value = false
@@ -180,9 +190,25 @@ class A11yService : AccessibilityService() {
         }
         runningFlow = flow
         runningFlowId.value = flow.id
+        pausedTotalMs = 0L
+        pauseStartedAt = 0L
         Log.i(TAG, "开始运行流程：${flow.name}（${flow.steps.size} 步）")
         runJob = scope.launch {
+            // 进度时间独立心跳：每 500ms 重发一次 progress（重算运行时长），
+            // 保证悬浮条上的耗时/进度在长步骤、重复执行、循环间隔期间也实时刷新，
+            // 而不是只在每步开始时跳一下。
+            val ticker = launch {
+                while (isActive) {
+                    delay(500)
+                    val p = progress.value ?: continue
+                    if (runState.value == RunState.PAUSED) continue // 暂停时时间冻结
+                    progress.value = p.copy(
+                        elapsedMs = System.currentTimeMillis() - p.startedAt - pausedTotalMs
+                    )
+                }
+            }
             val record = executeFlow(flow)
+            ticker.cancel()
             app.store.addRun(record)
             app.store.markRun(flow.id)
             runningFlow = null
@@ -201,13 +227,24 @@ class A11yService : AccessibilityService() {
         runJob = null
         runningFlow = null
         runningFlowId.value = null
+        pauseStartedAt = 0L
         runState.value = RunState.IDLE
         progress.value = null
         showRunningNotification(null)
     }
 
     fun togglePause() {
-        runState.value = if (runState.value == RunState.PAUSED) RunState.RUNNING else RunState.PAUSED
+        if (runState.value == RunState.PAUSED) {
+            // 恢复：把这段暂停时长计入累计暂停，运行时长保持连续不跳变
+            if (pauseStartedAt > 0L) {
+                pausedTotalMs += System.currentTimeMillis() - pauseStartedAt
+            }
+            pauseStartedAt = 0L
+            runState.value = RunState.RUNNING
+        } else {
+            pauseStartedAt = System.currentTimeMillis()
+            runState.value = RunState.PAUSED
+        }
     }
 
     /**
@@ -254,7 +291,7 @@ class A11yService : AccessibilityService() {
                         loopIndex = loopIndex,
                         loopTotal = if (maxLoops == Int.MAX_VALUE) 0 else maxLoops,
                         startedAt = startedAt,
-                        elapsedMs = System.currentTimeMillis() - startedAt,
+                        elapsedMs = System.currentTimeMillis() - startedAt - pausedTotalMs,
                         currentLabel = step.type.label
                     )
                     val t0 = SystemClock.elapsedRealtime()

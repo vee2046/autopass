@@ -108,6 +108,27 @@ fun EditorScreen(
         }
     }
 
+    // 外部改动同步：store 里的流程可能被别处更新（暂停运行时拖准星写回坐标、
+    // 悬浮层编辑等），而这里的数据流是 store → flow 参数。
+    // 本地没有未保存的改动 → 整体采纳外部最新；本地有未保存改动 → 用户优先（保留本地，
+    // 避免后台写回把用户正在编辑的内容冲掉；下一次外部变化到来时重新评估）。
+    var base by remember(flow.id) { mutableStateOf(flow) }
+    LaunchedEffect(flow) {
+        if (flow != base) {
+            val dirty = name != base.name || steps != base.steps ||
+                loopMode != base.loopMode || loopCount != base.loopCount ||
+                loopInterval != base.loopIntervalMs
+            if (!dirty) {
+                name = flow.name
+                steps = flow.steps
+                loopMode = flow.loopMode
+                loopCount = flow.loopCount
+                loopInterval = flow.loopIntervalMs
+            }
+            base = flow
+        }
+    }
+
     fun currentFlow(): Flow = flow.copy(
         name = name.ifBlank { "未命名流程" },
         steps = steps,
