@@ -50,7 +50,8 @@ object UpdateUi {
         is UpdateState.Available -> "发现新版本 ${state.info.versionName}"
         is UpdateState.Downloading -> "下载中 ${state.percent}%"
         is UpdateState.ReadyToInstall -> "已下载 ${state.info.versionName}"
-        is UpdateState.NeedsInstallPermission -> "请先允许「安装未知应用」，再回来安装"
+        // 权限状态由 UI 层按实时权限覆盖，这里只负责「包已经下好了」这层事实
+        is UpdateState.NeedsInstallPermission -> "已下载 ${state.info.versionName}"
         is UpdateState.Failed -> state.message
     }
 
@@ -62,7 +63,7 @@ object UpdateUi {
         is UpdateState.Available -> "下载"
         is UpdateState.Downloading -> null
         is UpdateState.ReadyToInstall -> "安装"
-        is UpdateState.NeedsInstallPermission -> "去授权"
+        is UpdateState.NeedsInstallPermission -> "安装"
         is UpdateState.Failed -> "重试"
     }
 
@@ -118,9 +119,11 @@ fun UpdateRow(modifier: Modifier = Modifier) {
     val permissionGranted = remember(state, context, permRefresh) {
         UpdateController.canInstallPackages(context)
     }
+    // 包已经下好、但系统还没允许本应用安装未知来源的包：
+    // 这一刻要先把用户送去授权，不能直接调安装器（会被系统静默拦掉）
     val blocked = !permissionGranted &&
         (state is UpdateState.ReadyToInstall || state is UpdateState.NeedsInstallPermission)
-    val statusText = if (blocked && state is UpdateState.ReadyToInstall) {
+    val statusText = if (blocked) {
         "请先允许「安装未知应用」，再回来安装"
     } else {
         status
