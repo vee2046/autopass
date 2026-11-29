@@ -93,6 +93,11 @@ GitHub Actions 页面能看到构建日志；Release 页面能下载 `autopass-0
 - **丢了密钥 = 已安装的 App 永远装不上新版本**，只能卸载重装，用户的无障碍配置和流程数据全丢
 - 换机器时先复制备份，再 `git push` 打 tag
 - 本地 `assembleRelease` 与 CI 出的包用的是**同一把密钥**，签名一致，可以互相覆盖升级
+- **密码不进仓库**：只存在于本地 `keystore.properties`、离线备份、GitHub Actions Secret 三处。
+  v0.3.1 之前密码曾以明文出现在公开文档里，已轮换（只改密码不改证书，签名指纹保持 `057e8be9…`，
+  已装的旧版本依然能覆盖升级）
+- 第三方 action 全部锁到 commit SHA（见 `release.yml` 里 `uses:` 后面的 `# vX` 注释），
+  因为发版工作流会把签名密钥还原到工作区，用可变的 tag 引用等于把钥匙挂在别人家门口
 
 ---
 
