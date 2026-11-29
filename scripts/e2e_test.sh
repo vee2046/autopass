@@ -20,7 +20,10 @@ done
 say "boot_completed=$($ADB shell getprop sys.boot_completed | tr -d '\r')"
 
 say "安装 APK"
-APK="/Users/wuwei/Documents/dev/autopass/app/build/outputs/apk/debug/app-debug.apk"
+# 仓库根目录由脚本自身位置推导，换台机器 clone 下来也能跑
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+APK="$REPO_ROOT/app/build/outputs/apk/debug/app-debug.apk"
+[ -f "$APK" ] || { echo "找不到 $APK，先跑 ./gradlew assembleDebug"; exit 1; }
 $ADB install -r -g "$APK" 2>&1 | tail -3
 
 say "授予悬浮窗"

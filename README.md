@@ -82,9 +82,13 @@ gh auth login                        # 只需一次
 CI 在仓库的 `.github/workflows/` 里：推 tag 自动出 release APK 并建 GitHub Release；
 推分支 / 提 PR 跑一次编译检查。
 
-`release` 签名用的 keystore 在 `keystore/autopass.jks`（别名 `autopass`，密码 `autopass`），
-**不在 Git 仓库里**（`.gitignore` 已挡掉），本地副本另有一份备份。
-开源发布前请换成你自己的 keystore——换掉之后，已安装的旧版本就再也装不上新版本了。
+`release` 签名用的 keystore 在 `keystore/autopass.jks`，**不在 Git 仓库里**（`.gitignore` 已挡掉），
+本地另有一份离线备份。密码只存在于本地 `keystore.properties`、离线备份和 GitHub Actions Secret 里，
+**不会写进本仓库的任何公开文件**。
+
+> ⚠️ **这把密钥丢了，就再也发不了新版本。** Android 要求升级包的签名和已安装的 App 完全一致，
+> 换一把密钥签名，系统会拒绝覆盖安装；届时只能让用户卸载重装，用户的流程数据会全部丢失。
+> 密钥本体请单独同步到私有网盘 / 密码管理器，不要只放在这台机器上。
 
 产品需求文档见 [docs/PRD.md](docs/PRD.md)。界面设计稿见 [docs/ui-redesign/](docs/ui-redesign/)。
 

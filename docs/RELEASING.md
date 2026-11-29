@@ -14,7 +14,7 @@ AutoPass 的「检查更新」读的是 GitHub 仓库的 **release 列表**，�
 推荐用仓库里的一键脚本（需要先 `gh auth login` 登录一次 GitHub 官方 CLI）：
 
 ```bash
-cd /Users/wuwei/Documents/dev/autopass
+cd <本仓库路径>
 gh auth login          # 只做一次：GitHub.com → SSH → 浏览器确认
 ./scripts/setup-github-secrets.sh
 ```
@@ -24,11 +24,16 @@ gh auth login          # 只做一次：GitHub.com → SSH → 浏览器确认
 | Secret 名 | 值 |
 |---|---|
 | `KEYSTORE_BASE64` | `autopass.jks` 的 base64（脚本自动算） |
-| `KEYSTORE_PASSWORD` | `autopass` |
-| `KEY_ALIAS` | `autopass` |
-| `KEY_PASSWORD` | `autopass` |
+| `KEYSTORE_PASSWORD` | keystore 的仓库密码（**不要写进任何公开文件**） |
+| `KEY_ALIAS` | 密钥别名（见 `keystore.properties` 的 `keyAlias`） |
+| `KEY_PASSWORD` | 密钥密码（**不要写进任何公开文件**） |
 
 > 密钥本体**不要**提交到 GitHub。仓库的 `.gitignore` 已经挡掉了 `*.jks` 和 `keystore.properties`。
+>
+> **密码绝对不要出现在公开的文档、截图、聊天记录里。** 密钥一旦泄露，攻击者就能签出
+> 一个和你 App 签名一致的恶意包，用户点「检查更新」就会直接装上木马。
+> 本仓库历史里曾出现过弱密码（已轮换，证书未变），现在密码只存在于三个地方：
+> 本地 `keystore.properties`、离线备份目录、GitHub Actions Secret（加密存储）。
 >
 > 不用脚本的话，在仓库 **Settings → Secrets and variables → Actions → New repository secret**
 > 里手动加同样这 4 个，`KEYSTORE_BASE64` 用
@@ -39,14 +44,14 @@ gh auth login          # 只做一次：GitHub.com → SSH → 浏览器确认
 ## 二、每次发版
 
 ```bash
-cd /Users/wuwei/Documents/dev/autopass
+cd <本仓库路径>
 
 # 1. 确认工作区干净，版本号会在 CI 里按 tag 自动写入 build.gradle.kts
 git status
 
 # 2. 打 tag（版本号三段，v 开头）
-git tag v0.2.1
-git push origin v0.2.1
+git tag v0.3.1
+git push origin v0.3.1
 ```
 
 CI（`.github/workflows/release.yml`）会依次：
