@@ -1,0 +1,2072 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AutoPass · 悬浮优先 UI 设计稿 v2</title>
+<style id="tokens">
+/* ==========================================================================
+   AutoPass — UI 重设计 v2 · 设计 Token
+   悬浮优先 / Floating-First
+   --------------------------------------------------------------------------
+   本文件是唯一真源（single source of truth）。
+   screens.html 与 index.html 的第一个 style 块均由本文件注入生成，请勿单独改样式。
+   Compose 侧请按 README.md「可直接抄的 Kotlin 片段」一节 1:1 翻译。
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. 主题令牌
+   -------------------------------------------------------------------------- */
+
+:root,
+.theme-dark {
+  color-scheme: dark;
+
+  /* 背景层级 */
+  --bg:            #0B0E14;
+  --surface-1:     #12161F;
+  --surface-2:     #1A1F2B;
+  --surface-3:     #232936;
+  --surface-4:     #2C3442;
+  --scrim:         rgba(5, 7, 11, 0.72);
+
+  /* 描边 */
+  --border:        #2A3140;
+  --border-strong: #3A4354;
+
+  /* 文字 */
+  --text-1:        #E8ECF5;
+  --text-2:        #9AA5B8;
+  --text-3:        #7C879A;   /* AA 调亮：#0B0E14 上 5.3:1（#6C7586 只有 4.16:1） */
+
+  /* 品牌 */
+  --brand:         #4C8DFF;
+  --brand-soft:    rgba(76, 141, 255, 0.14);
+  --brand-soft-2:  rgba(76, 141, 255, 0.26);
+  --brand-ink:     #04122B;
+
+  /* 语义状态 */
+  --run:           #2FD3A5;
+  --run-soft:      rgba(47, 211, 165, 0.14);
+  --pause:         #FFB020;
+  --pause-soft:    rgba(255, 176, 32, 0.14);
+  --rec:           #FF4D5E;
+  --rec-soft:      rgba(255, 77, 94, 0.14);
+  --danger:        #FF6B76;
+  --danger-soft:   rgba(255, 107, 118, 0.14);
+  --ok:            #35D07F;
+  --ok-soft:       rgba(53, 208, 127, 0.14);
+
+  /* 产品识别色：执行位置准星 */
+  --crosshair:     #FFF200;
+
+  /* 阴影 */
+  --shadow:        0 10px 30px rgba(0, 0, 0, 0.45);
+  --shadow-sm:     0 2px 8px rgba(0, 0, 0, 0.30);
+  --shadow-lg:     0 18px 48px rgba(0, 0, 0, 0.55);
+  --inner-glow:    inset 0 1px 0 rgba(255, 255, 255, 0.045);
+
+  /* 悬浮层玻璃 */
+  --glass-bg:      rgba(18, 22, 31, 0.92);
+  --glass-border:  rgba(255, 255, 255, 0.09);
+  --glass-blur:    blur(18px) saturate(1.35);
+  --hairline:      rgba(255, 255, 255, 0.07);
+  --chip-bg:       rgba(255, 255, 255, 0.10);
+}
+
+.theme-light {
+  color-scheme: light;
+
+  --bg:            #F4F6FA;
+  --surface-1:     #FFFFFF;
+  --surface-2:     #F0F3F8;
+  --surface-3:     #E6EBF3;
+  --surface-4:     #DCE3ED;
+  --scrim:         rgba(18, 22, 31, 0.45);
+
+  --border:        #E1E7F0;
+  --border-strong: #C9D3E2;
+
+  --text-1:        #12161F;
+  --text-2:        #5A6577;
+  --text-3:        #6C7586;   /* 白底上 4.6:1 */
+
+  --brand:         #2563EB;
+  --brand-soft:    rgba(37, 99, 235, 0.10);
+  --brand-soft-2:  rgba(37, 99, 235, 0.20);
+  --brand-ink:     #FFFFFF;
+
+  --run:           #0E9E76;
+  --run-soft:      rgba(14, 158, 118, 0.12);
+  --pause:         #B06E00;
+  --pause-soft:    rgba(176, 110, 0, 0.12);
+  --rec:           #D62B3E;
+  --rec-soft:      rgba(214, 43, 62, 0.12);
+  --danger:        #D93A45;
+  --danger-soft:    rgba(217, 58, 69, 0.12);
+  --ok:            #16994F;
+  --ok-soft:       rgba(22, 153, 79, 0.12);
+
+  --crosshair:     #E3C900;
+
+  --shadow:        0 8px 24px rgba(16, 24, 40, 0.10);
+  --shadow-sm:     0 1px 4px rgba(16, 24, 40, 0.08);
+  --shadow-lg:     0 14px 36px rgba(16, 24, 40, 0.16);
+  --inner-glow:    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+
+  --glass-bg:      rgba(255, 255, 255, 0.94);
+  --glass-border:  rgba(16, 22, 36, 0.10);
+  --glass-blur:    blur(18px) saturate(1.2);
+  --hairline:      rgba(16, 22, 36, 0.08);
+  --chip-bg:       rgba(16, 22, 36, 0.06);
+}
+
+/* --------------------------------------------------------------------------
+   2. 步骤类型色（贯穿全局）
+   -------------------------------------------------------------------------- */
+
+:root {
+  --step-tap:          #4C8DFF;
+  --step-long-press:   #A78BFA;
+  --step-swipe:        #2FD3A5;
+  --step-wait:         #8A93A6;
+  --step-launch-app:   #FFA657;
+  --step-key:          #38BDF8;
+  --step-screenshot:   #F472B6;
+
+  --step-tap-soft:          rgba(76, 139, 255, 0.16);
+  --step-long-press-soft:   rgba(167, 139, 250, 0.16);
+  --step-swipe-soft:        rgba(47, 211, 165, 0.16);
+  --step-wait-soft:         rgba(138, 147, 166, 0.18);
+  --step-launch-app-soft:   rgba(255, 166, 87, 0.16);
+  --step-key-soft:          rgba(56, 189, 248, 0.16);
+  --step-screenshot-soft:   rgba(244, 114, 182, 0.16);
+}
+
+/* --------------------------------------------------------------------------
+   3. 字体与字阶
+   -------------------------------------------------------------------------- */
+
+:root {
+  --font-sans: "Inter", "PingFang SC", "HarmonyOS Sans SC", "Noto Sans SC",
+               system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, monospace;
+
+  --fs-product: 20px;  --lh-product: 26px;
+  --fs-title:   15px;  --lh-title:   20px;
+  --fs-name:    14px;  --lh-name:    18px;
+  --fs-body:    13px;  --lh-body:    18px;
+  --fs-label:   12px;  --lh-label:   16px;
+  --fs-caption: 11px;  --lh-caption: 16px;
+  --fs-micro:   10px;  --lh-micro:   12px;
+}
+
+/* --------------------------------------------------------------------------
+   4. 间距 / 圆角 / 描边
+   -------------------------------------------------------------------------- */
+
+:root {
+  --sp-1: 4px;   --sp-2: 8px;   --sp-3: 12px;  --sp-4: 16px;
+  --sp-5: 20px;  --sp-6: 24px;  --sp-8: 32px;
+
+  --r-panel:   20px;   /* 全功能页 */
+  --r-bar:     26px;   /* 简化版 / 录制条胶囊 */
+  --r-xpanel:  18px;   /* 准星面板 */
+  --r-block:   14px;
+  --r-button:  14px;
+  --r-pill:    999px;
+
+  --stroke: 1px;
+
+  /* 悬浮层几何 */
+  --ov-left:      8px;    /* 左边距 */
+  --fbar-w:      52px;   /* 简化版宽 */
+  --fbar-h:     184px;   /* 简化版高 */
+  --panel-w:    236px;   /* 全功能页宽（≤ 390 × 2/3 = 260） */
+  --xpanel-w:   200px;   /* 准星面板宽 */
+  --rbar-w:      48px;   /* 录制条宽 */
+}
+
+/* --------------------------------------------------------------------------
+   5. 基础重置
+   -------------------------------------------------------------------------- */
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--text-1);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+button, input, textarea, select {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: inherit;
+}
+
+h1, h2, h3, h4, p, ul, ol, figure { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
+
+/* --------------------------------------------------------------------------
+   6. 字阶工具类
+   -------------------------------------------------------------------------- */
+
+.t-product { font-size: var(--fs-product); line-height: var(--lh-product); font-weight: 600; letter-spacing: -0.005em; }
+.t-title   { font-size: var(--fs-title);   line-height: var(--lh-title);   font-weight: 600; }
+.t-name    { font-size: var(--fs-name);    line-height: var(--lh-name);    font-weight: 600; }
+.t-body    { font-size: var(--fs-body);    line-height: var(--lh-body);    font-weight: 500; }
+.t-label   { font-size: var(--fs-label);   line-height: var(--lh-label);   font-weight: 400; }
+.t-caption { font-size: var(--fs-caption); line-height: var(--lh-caption); font-weight: 400; }
+.t-micro   { font-size: var(--fs-micro);   line-height: var(--lh-micro);   font-weight: 400; }
+
+.c-1 { color: var(--text-1); }
+.c-2 { color: var(--text-2); }
+.c-3 { color: var(--text-3); }
+.c-brand { color: var(--brand); }
+.c-ok { color: var(--ok); }
+.c-rec { color: var(--rec); }
+.c-warn { color: var(--pause); }
+.c-danger { color: var(--danger); }
+.c-run { color: var(--run); }
+
+.w-400 { font-weight: 400; }
+.w-500 { font-weight: 500; }
+.w-600 { font-weight: 600; }
+.w-700 { font-weight: 700; }
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  letter-spacing: -0.01em;
+}
+
+/* 中西文混排间隙 0.18em */
+.latin { margin-left: 0.18em; }
+
+.nowrap { white-space: nowrap; }
+.ellip {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* --------------------------------------------------------------------------
+   7. 图标（24 网格 / stroke 1.75 / round cap+join）
+   -------------------------------------------------------------------------- */
+
+.ic {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: -0.16em;
+}
+.ic-14 { width: 14px; height: 14px; }
+.ic-15 { width: 15px; height: 15px; }
+.ic-16 { width: 16px; height: 16px; }
+.ic-18 { width: 18px; height: 18px; }
+.ic-20 { width: 20px; height: 20px; }
+.ic-22 { width: 22px; height: 22px; }
+.ic-24 { width: 24px; height: 24px; }
+.ic-28 { width: 28px; height: 28px; }
+
+/* 实心图标：品牌蓝实心播放三角、危险红实心圆角方块、明黄实心瞳孔 —— 填充色随 currentColor */
+.ic--fill { fill: currentColor; stroke: none; }
+
+/* --------------------------------------------------------------------------
+   8. 手机外框
+   -------------------------------------------------------------------------- */
+
+.phone {
+  position: relative;
+  width: 390px;
+  height: 844px;
+  flex: none;
+  overflow: hidden;
+  border-radius: 44px;
+  background: var(--bg);
+  color: var(--text-1);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-lg);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+/* 状态栏 */
+.sb {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 44px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 26px 0 30px;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--text-1);
+  pointer-events: none;
+}
+.sb-r { display: flex; align-items: center; gap: 6px; }
+.sb-r .ic { width: 15px; height: 15px; stroke-width: 2; }
+
+/* 手势条 */
+.gesture {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 134px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--text-1);
+  opacity: 0.28;
+  z-index: 41;
+  pointer-events: none;
+}
+
+/* --------------------------------------------------------------------------
+   9. 背景（中性抽象壁纸 · 无任何文字/图标/卡片）
+   -------------------------------------------------------------------------- */
+
+.wallpaper {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(115% 78% at 14% 6%,  rgba(90, 130, 205, 0.20), transparent 62%),
+    radial-gradient(88%  66% at 92% 24%, rgba(130, 112, 190, 0.15), transparent 60%),
+    radial-gradient(104% 86% at 58% 100%, rgba(72, 150, 160, 0.13), transparent 66%),
+    linear-gradient(162deg, #171C26 0%, #10141C 48%, #080B11 100%);
+}
+.theme-light .wallpaper {
+  background:
+    radial-gradient(112% 74% at 16% 8%,  rgba(90, 130, 205, 0.16), transparent 62%),
+    radial-gradient(86%  64% at 90% 26%, rgba(130, 112, 190, 0.10), transparent 60%),
+    linear-gradient(164deg, #F8FAFD 0%, #EEF2F8 52%, #E4EAF3 100%);
+}
+
+/* --------------------------------------------------------------------------
+   10. 悬浮层 · 通用玻璃底 + 图标按钮
+   -------------------------------------------------------------------------- */
+
+.glass {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-lg), var(--inner-glow);
+}
+
+.fbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 8px;
+  color: var(--text-2);
+  transition: background-color .16s ease;
+}
+.fbtn--ghost { color: var(--text-2); }
+.fbtn--sm { width: 22px; height: 22px; border-radius: 7px; }
+.fbtn--xs { width: 20px; height: 20px; border-radius: 6px; }
+.fbtn--run { color: var(--brand); }
+.fbtn--danger { color: var(--danger); }
+.fbtn--off { color: var(--text-3); opacity: .72; }
+.fbtn--save { color: var(--brand); }
+.fbtn--primary {
+  width: 44px; height: 44px;
+  color: var(--brand);
+  border-radius: 50%;
+}
+.fbtn--eye { color: var(--crosshair); }
+
+/* --------------------------------------------------------------------------
+   11. 悬浮层 · 简化版胶囊（52 × 184 · 零文字）
+   -------------------------------------------------------------------------- */
+
+.fbar {
+  position: absolute;
+  left: var(--ov-left);
+  top: 50%;
+  transform: translateY(-50%);
+  width: var(--fbar-w);
+  height: var(--fbar-h);
+  border-radius: var(--r-bar);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-lg), var(--inner-glow);
+  overflow: hidden;          /* 让进度线沿胶囊圆角裁切，不外溢 */
+  z-index: 20;
+}
+.fbar-btns {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  padding: 4px;
+}
+/* 简化版的 4 个按钮统一 44 × 44 */
+.fbar-btns .fbtn {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+
+/* 左内缘 3px 竖向进度线：空闲透明，运行时按 stepIndex/totalSteps 填充 */
+.fbar-line {
+  position: absolute;
+  left: 2px;
+  top: 20px;
+  bottom: 20px;
+  width: 3px;
+  border-radius: 2px;
+  background: transparent;
+  overflow: hidden;
+}
+.fbar--active .fbar-line { background: rgba(255, 255, 255, 0.12); }
+.theme-light .fbar--active .fbar-line { background: rgba(16, 22, 36, 0.12); }
+.fbar-line::after {
+  content: "";
+  position: absolute;
+  left: 0; top: 0;
+  width: 100%;
+  height: var(--p, 0%);
+  background: var(--brand);
+  border-radius: 2px;
+}
+
+/* 暂停态：进度条与执行按钮同时转琥珀色。
+   颜色语义：蓝色 = 引擎正在跑；琥珀 = 进度被冻住。
+   没有这层区分的话，暂停态的 ▶ 和空闲态的 ▶ 完全一样，用户分不出来。 */
+.fbar[data-state="paused"] .fbar-line::after { background: var(--pause); }
+.fbar[data-state="paused"] .fbtn--primary { color: var(--pause); }
+
+/* 停止按钮：运行/暂停中为危险红，空闲为禁用灰 */
+.fbar[data-state="running"] .fbtn--danger,
+.fbar[data-state="paused"]  .fbtn--danger { color: var(--danger); }
+
+/* --------------------------------------------------------------------------
+   12. 悬浮层 · 全功能页（236 宽单列）
+   -------------------------------------------------------------------------- */
+
+.panel {
+  position: absolute;
+  left: var(--ov-left);
+  top: 50%;
+  transform: translateY(-50%);
+  width: var(--panel-w);
+  max-height: 60%;
+  border-radius: var(--r-panel);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-lg), var(--inner-glow);
+  overflow: hidden;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+}
+.panel--tall { max-height: 66%; }
+.panel--dialog { width: var(--panel-w); }
+
+.panel-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 10px;
+  flex: none;
+}
+.panel-status {
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+  color: var(--text-2);
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.panel-title {
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: 600;
+  color: var(--text-1);
+  flex: 1 1 auto;
+  text-align: center;
+}
+.panel-spacer { width: 24px; flex: none; }
+.panel-tools { display: flex; align-items: center; gap: 2px; flex: none; }
+.pbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--text-2);
+}
+.panel-link {
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+  flex: none;
+}
+
+.panel-body {
+  padding: 0 10px 10px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* 状态点 */
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--text-3);
+}
+.dot--ok   { background: var(--ok); }
+.dot--run  { background: var(--ok); }
+.dot--warn { background: var(--pause); }
+.dot--fail { background: var(--danger); }
+.dot--stop { background: var(--text-3); }
+.dot--rec  { background: var(--rec); }
+.dot--pulse { animation: dot-pulse 1.4s ease-in-out infinite; }
+@keyframes dot-pulse {
+  0%, 100% { opacity: 1;   transform: scale(1); }
+  50%      { opacity: .45; transform: scale(.78); }
+}
+
+/* --------------------------------------------------------------------------
+   13. 流程行 + 原地展开菜单
+   -------------------------------------------------------------------------- */
+
+.frow {
+  position: relative;
+  padding: 7px 0 8px;
+  border-bottom: 1px solid var(--hairline);
+}
+.frow:last-child { border-bottom: 0; }
+.frow-l1 {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+}
+.frow-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: 600;
+  color: var(--text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.frow-acts { display: flex; align-items: center; gap: 2px; flex: none; }
+.frow-l2 {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 正在运行的那一行：左侧 2px 品牌色竖条 */
+.frow--running { padding-left: 8px; }
+.frow--running::before {
+  content: "";
+  position: absolute;
+  left: 0; top: 7px; bottom: 8px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--brand);
+}
+
+.frow-menu {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--hairline);
+}
+
+/* --------------------------------------------------------------------------
+   14. 面板底部操作行（44 高）
+   -------------------------------------------------------------------------- */
+
+.panel-foot {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  flex: none;
+  border-top: 1px solid var(--hairline);
+  margin-top: 2px;
+}
+.foot-item {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 44px;
+  color: var(--text-2);
+}
+.foot-ic { height: 26px; display: flex; align-items: center; justify-content: center; }
+.foot-ic--rec { color: var(--rec); }
+.foot-lb {
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  color: var(--text-3);
+}
+
+/* --------------------------------------------------------------------------
+   15. 权限提示块
+   -------------------------------------------------------------------------- */
+
+.perm {
+  border: 1px solid rgba(255, 176, 32, 0.28);
+  background: rgba(255, 176, 32, 0.08);
+  border-radius: 10px;
+  padding: 8px 9px;
+  margin: 4px 0 8px;
+}
+.theme-light .perm { background: rgba(176, 110, 0, 0.07); border-color: rgba(176, 110, 0, 0.25); }
+.perm-t {
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+  color: var(--pause);
+}
+.perm-acts { display: flex; gap: 6px; margin-top: 7px; }
+.pill {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+}
+.pill--outline {
+  border: 1px solid var(--glass-border);
+  color: var(--text-2);
+}
+
+/* --------------------------------------------------------------------------
+   16. 分段胶囊
+   -------------------------------------------------------------------------- */
+
+.seg {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.03);
+}
+.theme-light .seg { background: rgba(16, 22, 36, 0.03); }
+.seg-i {
+  flex: 1 1 0;
+  text-align: center;
+  padding: 4px 8px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.seg-i--on {
+  color: var(--brand);
+  background: var(--brand-soft);
+  box-shadow: inset 0 0 0 1px var(--brand-soft-2);
+  font-weight: 600;
+}
+.seg--sm .seg-i { padding: 3px 4px; font-size: var(--fs-caption); line-height: var(--lh-caption); }
+
+/* --------------------------------------------------------------------------
+   17. 步进器 / 开关行
+   -------------------------------------------------------------------------- */
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+}
+.stepper-lb {
+  flex: 1 1 auto;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-2);
+}
+.stepper-ctl { display: flex; align-items: center; gap: 4px; flex: none; }
+.stepper-val {
+  min-width: 42px;
+  text-align: center;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.setgroup { display: flex; flex-direction: column; gap: 8px; padding: 4px 0 2px; }
+.setgroup--div { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--hairline); }
+
+.swrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 24px;
+}
+.swrow-lb {
+  flex: 1 1 auto;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-1);
+}
+.switch {
+  position: relative;
+  width: 28px;
+  height: 16px;
+  flex: none;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--glass-border);
+  background: transparent;
+}
+.switch i {
+  position: absolute;
+  top: 50%;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+.switch--on { border-color: var(--brand); }
+.switch--on i { left: auto; right: 2px; background: var(--text-1); }
+
+/* --------------------------------------------------------------------------
+   18. 编辑器 · 名称行 / 步骤列表 / 步骤参数
+   -------------------------------------------------------------------------- */
+
+.ed-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  margin: 2px 0 8px;
+}
+.ed-name-t {
+  font-size: var(--fs-name);
+  line-height: var(--lh-name);
+  font-weight: 600;
+  color: var(--text-1);
+}
+.steplist { margin-top: 6px; }
+.srow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  border-bottom: 1px solid var(--hairline);
+}
+.srow-dot {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border-radius: 3px;
+}
+.srow-dot--tap    { background: var(--step-tap); }
+.srow-dot--wait   { background: var(--step-wait); }
+.srow-dot--swipe  { background: var(--step-swipe); }
+.srow-dot--launch { background: var(--step-launch-app); }
+.srow-dot--shot   { background: var(--step-screenshot); }
+.srow-dot--long   { background: var(--step-long-press); }
+.srow-dot--key    { background: var(--step-key); }
+.srow-name {
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: 500;
+  color: var(--text-1);
+  flex: none;
+}
+.srow-sum {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sparams {
+  padding: 8px 0 8px 19px;
+  border-bottom: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.snote {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 22px;
+  margin-top: 2px;
+}
+.snote-lb {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-2);
+  flex: none;
+}
+.snote-v {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ed-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 32px;
+  margin-top: 6px;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-3);
+}
+
+/* --------------------------------------------------------------------------
+   19. 运行记录行
+   -------------------------------------------------------------------------- */
+
+.hrow {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.hrow:last-child { border-bottom: 0; }
+.hrow .dot { margin-top: 5px; }
+.hrow-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
+.hrow-n {
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: 500;
+  color: var(--text-1);
+}
+.hrow-m { font-size: var(--fs-caption); line-height: var(--lh-caption); color: var(--text-3); }
+.hrow-e { font-size: var(--fs-caption); line-height: var(--lh-caption); color: var(--danger); }
+
+/* --------------------------------------------------------------------------
+   20. 删除确认（整块替换 · 非 AlertDialog）
+   -------------------------------------------------------------------------- */
+
+.delbox {
+  padding: 20px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.delbox-t {
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: 600;
+  color: var(--text-1);
+  text-align: center;
+}
+.delbox-s {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-3);
+  margin-bottom: 12px;
+}
+.delbox-acts { display: flex; gap: 8px; width: 100%; }
+.delbox-acts .btn { flex: 1 1 0; }
+
+/* --------------------------------------------------------------------------
+   21. 按钮
+   -------------------------------------------------------------------------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--r-button);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.btn--outline {
+  border: 1px solid var(--glass-border);
+  color: var(--text-2);
+}
+.btn--danger {
+  background: var(--danger);
+  color: #1A0609;
+}
+.theme-light .btn--danger { color: #FFFFFF; }
+.btn--brand {
+  background: var(--brand);
+  color: #FFFFFF;
+}
+.btn--wide { width: 100%; }
+.btn--cta {
+  width: 200px;
+  height: 48px;
+  font-size: 15px;
+  line-height: 20px;
+  border-radius: 14px;
+}
+
+/* --------------------------------------------------------------------------
+   22. 准星取点（56px 准星 + 左下角 200px 面板）
+   -------------------------------------------------------------------------- */
+
+.cross {
+  position: absolute;
+  width: 56px;
+  height: 56px;
+  z-index: 25;
+  pointer-events: none;
+}
+.cross-disc {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 42px; height: 42px;
+  margin: -21px 0 0 -21px;
+  border-radius: 50%;
+  background: var(--crosshair);
+}
+.cross-h {
+  position: absolute;
+  background: #0B0E14;
+}
+.cross-h--h { left: 2px; right: 2px; top: 50%; height: 3px; margin-top: -1.5px; }
+.cross-h--v { top: 2px; bottom: 2px; left: 50%; width: 3px; margin-left: -1.5px; }
+
+.xpanel {
+  position: absolute;
+  left: var(--ov-left);
+  bottom: 24px;
+  width: var(--xpanel-w);
+  border-radius: var(--r-xpanel);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-lg), var(--inner-glow);
+  padding: 10px;
+  z-index: 26;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.xpanel-top { display: flex; align-items: center; gap: 4px; }
+.xpanel-top .seg { flex: 1 1 auto; min-width: 0; }
+
+.xpos {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-2);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.xnudge {
+  display: grid;
+  grid-template-columns: repeat(3, 24px);
+  grid-template-rows: repeat(2, 24px);
+  justify-content: center;
+  gap: 3px;
+}
+.nudge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  border: 1px solid var(--glass-border);
+  color: var(--text-2);
+}
+.nudge--up    { grid-area: 1 / 2 / 2 / 3; }
+.nudge--left  { grid-area: 2 / 1 / 3 / 2; }
+.nudge--down  { grid-area: 2 / 2 / 3 / 3; }
+.nudge--right { grid-area: 2 / 3 / 3 / 4; }
+
+/* --------------------------------------------------------------------------
+   23. 录制条（48 宽胶囊 · 零文字）
+   -------------------------------------------------------------------------- */
+
+.rbar {
+  position: absolute;
+  left: var(--ov-left);
+  top: 50%;
+  transform: translateY(-50%);
+  width: var(--rbar-w);
+  height: auto;
+  border-radius: 24px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-lg), var(--inner-glow);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 13px;
+  padding: 17px 0;
+}
+/* 状态行：脉动红点 + 已录步数。数字在红点【右侧】，
+   不叠在红点上（叠上去会把「正在录制」的红点整个盖掉）。 */
+.rbar-stat {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.rbar-dot {
+  position: relative;
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+.rbar-pulse {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--rec);
+  animation: rec-pulse 1.4s ease-in-out infinite;
+}
+@keyframes rec-pulse {
+  0%, 100% { transform: scale(1);    opacity: 1; }
+  50%      { transform: scale(1.25); opacity: .8; }
+}
+.rbar-badge {
+  flex: none;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 5px;
+  background: var(--chip-bg);
+  border: 1px solid var(--glass-border);
+  color: var(--text-1);
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 700;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+/* 录制中的「准星取点」入口 —— 明黄，与简化条上的「标记显隐」开关区分开 */
+.rbar-pick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--crosshair);
+}
+.rbar-done {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--brand);
+  color: #FFFFFF;
+}
+
+/* --------------------------------------------------------------------------
+   24. 全屏启动页（唯一一屏全屏界面）
+   -------------------------------------------------------------------------- */
+
+.launcher {
+  position: absolute;
+  inset: 0;
+  padding: 44px 24px 30px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 34px;
+}
+.l-brand { display: flex; align-items: center; gap: 14px; }
+.l-mark {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 13px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--brand);
+}
+.l-names { display: flex; flex-direction: column; gap: 2px; }
+.l-name {
+  font-size: var(--fs-product);
+  line-height: var(--lh-product);
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  color: var(--text-1);
+}
+.l-sub {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-3);
+}
+.l-perms { display: flex; flex-direction: column; gap: 2px; width: 240px; }
+.l-perm {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+}
+.l-perm-ic { color: var(--text-2); display: inline-flex; }
+.l-perm-lb {
+  flex: 1 1 auto;
+  font-size: var(--fs-name);
+  line-height: var(--lh-name);
+  color: var(--text-1);
+}
+.l-perm-st { display: inline-flex; align-items: center; flex: none; }
+.l-perm-st--ok { color: var(--ok); }
+.l-perm-st--link {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--brand);
+}
+.l-foot {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-3);
+}
+</style>
+<style id="page">
+  body { background: var(--bg); }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 40px 32px 80px; }
+  .wrap-head { margin-bottom: 40px; }
+  .wrap-head h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; }
+  .wrap-head p { margin-top: 10px; color: var(--text-2); font-size: 14px; max-width: 720px; line-height: 1.7; }
+  .grid { display: flex; flex-wrap: wrap; gap: 44px 36px; }
+  .screen { display: flex; flex-direction: column; gap: 12px; }
+  .cap { font-size: 12px; color: var(--text-3); font-family: var(--font-mono); letter-spacing: 0.02em; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="wrap-head">
+      <h1>AutoPass · 悬浮优先 UI 设计稿 v2</h1>
+      <p>悬浮态为主，流程相关的操作全部在悬浮层完成。共 17 屏：简化版悬浮条 3 态、全功能页 8 态、准星取点、录制条、全屏启动页，以及 2 张浅色对照。</p>
+    </div>
+    <div class="grid">
+      <div class="screen">
+    <div class="screen">
+      <div class="phone" id="phone-01">
+        <div class="wallpaper"></div>
+      <div class="sb">
+        <span>9:41</span>
+        <span class="sb-r"><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 18v-2M9 18v-5M14 18v-8M19 18V6"/></svg><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2" y="7" width="17" height="10" rx="2.5"/><path d="M21.5 10.5v3"/></svg></span>
+      </div>
+      <div class="gesture"></div>
+        <div class="fbar" data-state="idle">
+          <span class="fbar-line" style="--p:0%"></span>
+          <span class="fbar-btns">
+            <span class="fbtn fbtn--primary"><svg class="ic ic--fill ic-24" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="6 3 20 12 6 21 6 3"/></svg></span>
+            <span class="fbtn fbtn--off"><svg class="ic ic--fill ic-24" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="5" width="14" height="14" rx="2"/></svg></span>
+            <span class="fbtn fbtn--eye"><svg class="ic ic-22" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3.2" style="fill:currentColor;stroke:none"/></svg></span>
+            <span class="fbtn fbtn--ghost"><svg class="ic ic-22" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></span>
+          </span>
+        </div>      </div>
+    </div>
+        <div class="cap">01-floating-bar-idle.png</div>
+      </div>
+      <div class="screen">
+    <div class="screen">
+      <div class="phone" id="phone-02">
+        <div class="wallpaper"></div>
+      <div class="sb">
+        <span>9:41</span>
+        <span class="sb-r"><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 18v-2M9 18v-5M14 18v-8M19 18V6"/></svg><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2" y="7" width="17" height="10" rx="2.5"/><path d="M21.5 10.5v3"/></svg></span>
+      </div>
+      <div class="gesture"></div>
+        <div class="fbar fbar--active" data-state="running">
+          <span class="fbar-line" style="--p:25%"></span>
+          <span class="fbar-btns">
+            <span class="fbtn fbtn--primary"><svg class="ic ic--fill ic-24" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></svg></span>
+            <span class="fbtn fbtn--danger"><svg class="ic ic--fill ic-24" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="5" width="14" height="14" rx="2"/></svg></span>
+            <span class="fbtn fbtn--eye"><svg class="ic ic-22" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3.2" style="fill:currentColor;stroke:none"/></svg></span>
+            <span class="fbtn fbtn--ghost"><svg class="ic ic-22" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></span>
+          </span>
+        </div>      </div>
+    </div>
+        <div class="cap">02-floating-bar-running.png</div>
+      </div>
+      <div class="screen">
+    <div class="screen">
+      <div class="phone" id="phone-03">
+        <div class="wallpaper"></div>
+      <div class="sb">
+        <span>9:41</span>
+        <span class="sb-r"><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 18v-2M9 18v-5M14 18v-8M19 18V6"/></svg><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2" y="7" width="17" height="10" rx="2.5"/><path d="M21.5 10.5v3"/></svg></span>
+      </div>
+      <div class="gesture"></div>
+        <div class="fbar fbar--active" data-state="paused">
+          <span class="fbar-line" style="--p:25%"></span>
+          <span class="fbar-btns">
+            <span class="fbtn fbtn--primary"><svg class="ic ic--fill ic-24" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="6 3 20 12 6 21 6 3"/></svg></span>
+            <span class="fbtn fbtn--danger"><svg class="ic ic--fill ic-24" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="5" width="14" height="14" rx="2"/></svg></span>
+            <span class="fbtn fbtn--eye"><svg class="ic ic-22" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3.2" style="fill:currentColor;stroke:none"/></svg></span>
+            <span class="fbtn fbtn--ghost"><svg class="ic ic-22" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></span>
+          </span>
+        </div>      </div>
+    </div>
+        <div class="cap">03-floating-bar-paused.png</div>
+      </div>
+      <div class="screen">
+    <div class="screen">
+      <div class="phone" id="phone-04">
+        <div class="wallpaper"></div>
+      <div class="sb">
+        <span>9:41</span>
+        <span class="sb-r"><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 18v-2M9 18v-5M14 18v-8M19 18V6"/></svg><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2" y="7" width="17" height="10" rx="2.5"/><path d="M21.5 10.5v3"/></svg></span>
+      </div>
+      <div class="gesture"></div>
+        <div class="panel">
+          
+        <div class="panel-top">
+          <span class="dot dot--ok"></span>
+          <span class="panel-status">就绪 · 3 个流程</span>
+          <span class="panel-tools"><span class="pbtn"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span><span class="pbtn"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="pbtn"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></span></span>
+        </div>
+          <div class="panel-body">
+            
+          <div class="frow">
+            <div class="frow-l1">
+              <span class="frow-name">订单确认</span>
+              <span class="frow-acts">
+                <span class="fbtn fbtn--run"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="6 3 20 12 6 21 6 3"/></svg></span>
+                <span class="fbtn fbtn--ghost"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg></span>
+              </span>
+            </div>
+            <div class="frow-l2">12 步 · 循环 · 上次 10:24</div>
+            
+          </div>
+          <div class="frow">
+            <div class="frow-l1">
+              <span class="frow-name">商品筛选</span>
+              <span class="frow-acts">
+                <span class="fbtn fbtn--run"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="6 3 20 12 6 21 6 3"/></svg></span>
+                <span class="fbtn fbtn--ghost"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg></span>
+              </span>
+            </div>
+            <div class="frow-l2">8 步 · 单次 · 上次 昨天</div>
+            
+          </div>
+          <div class="frow">
+            <div class="frow-l1">
+              <span class="frow-name">消息清理</span>
+              <span class="frow-acts">
+                <span class="fbtn fbtn--run"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="6 3 20 12 6 21 6 3"/></svg></span>
+                <span class="fbtn fbtn--ghost"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg></span>
+              </span>
+            </div>
+            <div class="frow-l2">24 步 · 循环 · 上次 周一</div>
+            
+          </div>
+          </div>
+          
+        <div class="panel-foot">
+          <span class="foot-item">
+            <span class="foot-ic"><svg class="ic ic-20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span>
+            <span class="foot-lb">新建</span>
+          </span><span class="foot-item">
+            <span class="foot-ic foot-ic--rec"><svg class="ic ic--fill ic-20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/></svg></span>
+            <span class="foot-lb">录制</span>
+          </span><span class="foot-item">
+            <span class="foot-ic"><svg class="ic ic-20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v12"/><path d="m8 11 4 4 4-4"/><path d="M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4"/></svg></span>
+            <span class="foot-lb">导入</span>
+          </span><span class="foot-item">
+            <span class="foot-ic"><svg class="ic ic-20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 15V3"/><path d="m8 7 4-4 4 4"/><path d="M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4"/></svg></span>
+            <span class="foot-lb">导出</span>
+          </span>
+        </div>
+        </div>      </div>
+    </div>
+        <div class="cap">04-panel-list.png</div>
+      </div>
+      <div class="screen">
+    <div class="screen">
+      <div class="phone" id="phone-05">
+        <div class="wallpaper"></div>
+      <div class="sb">
+        <span>9:41</span>
+        <span class="sb-r"><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 18v-2M9 18v-5M14 18v-8M19 18V6"/></svg><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2" y="7" width="17" height="10" rx="2.5"/><path d="M21.5 10.5v3"/></svg></span>
+      </div>
+      <div class="gesture"></div>
+        <div class="panel">
+          
+        <div class="panel-top">
+          <span class="dot dot--run"></span>
+          <span class="panel-status">运行中 · 订单确认</span>
+          <span class="panel-tools"><span class="pbtn"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span><span class="pbtn"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="pbtn"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></span></span>
+        </div>
+          <div class="panel-body">
+            
+          <div class="frow frow--running">
+            <div class="frow-l1">
+              <span class="frow-name">订单确认</span>
+              <span class="frow-acts">
+                <span class="fbtn fbtn--run"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="6 3 20 12 6 21 6 3"/></svg></span>
+                <span class="fbtn fbtn--ghost"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg></span>
+              </span>
+            </div>
+            <div class="frow-l2">12 步 · 循环 · 上次 10:24</div>
+            
+          </div>
+          <div class="frow">
+            <div class="frow-l1">
+              <span class="frow-name">商品筛选</span>
+              <span class="frow-acts">
+                <span class="fbtn fbtn--run"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="6 3 20 12 6 21 6 3"/></svg></span>
+                <span class="fbtn fbtn--ghost"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg></span>
+              </span>
+            </div>
+            <div class="frow-l2">8 步 · 单次 · 上次 昨天</div>
+            
+          </div>
+          <div class="frow">
+            <div class="frow-l1">
+              <span class="frow-name">消息清理</span>
+              <span class="frow-acts">
+                <span class="fbtn fbtn--run"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="6 3 20 12 6 21 6 3"/></svg></span>
+                <span class="fbtn fbtn--ghost"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg></span>
+              </span>
+            </div>
+            <div class="frow-l2">24 步 · 循环 · 上次 周一</div>
+            
+          </div>
+            <div class="panel-prog">3/12 步 · 8s</div>
+          </div>
+          
+        <div class="panel-foot">
+          <span class="foot-item">
+            <span class="foot-ic"><svg class="ic ic-20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span>
+            <span class="foot-lb">新建</span>
+          </span><span class="foot-item">
+            <span class="foot-ic foot-ic--rec"><svg class="ic ic--fill ic-20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/></svg></span>
+            <span class="foot-lb">录制</span>
+          </span><span class="foot-item">
+            <span class="foot-ic"><svg class="ic ic-20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v12"/><path d="m8 11 4 4 4-4"/><path d="M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4"/></svg></span>
+            <span class="foot-lb">导入</span>
+          </span><span class="foot-item">
+            <span class="foot-ic"><svg class="ic ic-20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 15V3"/><path d="m8 7 4-4 4 4"/><path d="M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4"/></svg></span>
+            <span class="foot-lb">导出</span>
+          </span>
+        </div>
+        </div>      </div>
+    </div>
+        <div class="cap">05-panel-running.png</div>
+      </div>
+      <div class="screen">
+    <div class="screen">
+      <div class="phone" id="phone-06">
+        <div class="wallpaper"></div>
+      <div class="sb">
+        <span>9:41</span>
+        <span class="sb-r"><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 18v-2M9 18v-5M14 18v-8M19 18V6"/></svg><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2" y="7" width="17" height="10" rx="2.5"/><path d="M21.5 10.5v3"/></svg></span>
+      </div>
+      <div class="gesture"></div>
+        <div class="panel">
+          
+        <div class="panel-top">
+          <span class="dot dot--ok"></span>
+          <span class="panel-status">就绪 · 3 个流程</span>
+          <span class="panel-tools"><span class="pbtn"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span><span class="pbtn"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="pbtn"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></span></span>
+        </div>
+          <div class="panel-body">
+            
+          <div class="frow">
+            <div class="frow-l1">
+              <span class="frow-name">订单确认</span>
+              <span class="frow-acts">
+                <span class="fbtn fbtn--run"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="6 3 20 12 6 21 6 3"/></svg></span>
+                <span class="fbtn fbtn--ghost"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg></span>
+              </span>
+            </div>
+            <div class="frow-l2">12 步 · 循环 · 上次 10:24</div>
+            <div class="frow-menu">
+              <span class="fbtn fbtn--ghost"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg></span>
+              <span class="fbtn fbtn--ghost"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></span>
+              <span class="fbtn fbtn--ghost"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></span>
+              <span class="fbtn fbtn--danger"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg></span>
+            </div>
+          </div>
+          <div class="frow">
+            <div class="frow-l1">
+              <span class="frow-name">商品筛选</span>
+              <span class="frow-acts">
+                <span class="fbtn fbtn--run"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="6 3 20 12 6 21 6 3"/></svg></span>
+                <span class="fbtn fbtn--ghost"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg></span>
+              </span>
+            </div>
+            <div class="frow-l2">8 步 · 单次 · 上次 昨天</div>
+            
+          </div>
+          <div class="frow">
+            <div class="frow-l1">
+              <span class="frow-name">消息清理</span>
+              <span class="frow-acts">
+                <span class="fbtn fbtn--run"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="6 3 20 12 6 21 6 3"/></svg></span>
+                <span class="fbtn fbtn--ghost"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg></span>
+              </span>
+            </div>
+            <div class="frow-l2">24 步 · 循环 · 上次 周一</div>
+            
+          </div>
+          </div>
+          
+        <div class="panel-foot">
+          <span class="foot-item">
+            <span class="foot-ic"><svg class="ic ic-20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span>
+            <span class="foot-lb">新建</span>
+          </span><span class="foot-item">
+            <span class="foot-ic foot-ic--rec"><svg class="ic ic--fill ic-20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/></svg></span>
+            <span class="foot-lb">录制</span>
+          </span><span class="foot-item">
+            <span class="foot-ic"><svg class="ic ic-20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v12"/><path d="m8 11 4 4 4-4"/><path d="M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4"/></svg></span>
+            <span class="foot-lb">导入</span>
+          </span><span class="foot-item">
+            <span class="foot-ic"><svg class="ic ic-20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 15V3"/><path d="m8 7 4-4 4 4"/><path d="M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4"/></svg></span>
+            <span class="foot-lb">导出</span>
+          </span>
+        </div>
+        </div>      </div>
+    </div>
+        <div class="cap">06-panel-row-menu.png</div>
+      </div>
+      <div class="screen">
+    <div class="screen">
+      <div class="phone" id="phone-07">
+        <div class="wallpaper"></div>
+      <div class="sb">
+        <span>9:41</span>
+        <span class="sb-r"><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 18v-2M9 18v-5M14 18v-8M19 18V6"/></svg><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2" y="7" width="17" height="10" rx="2.5"/><path d="M21.5 10.5v3"/></svg></span>
+      </div>
+      <div class="gesture"></div>
+        <div class="panel panel--tall">
+          <div class="panel-top">
+            <span class="fbtn fbtn--ghost"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></span>
+            <span class="panel-title">编辑流程</span>
+            <span class="fbtn fbtn--save"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg></span>
+          </div>
+          <div class="panel-body">
+            <div class="ed-name">
+              <span class="ed-name-t">订单确认</span>
+              <span class="fbtn fbtn--ghost fbtn--xs"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg></span>
+            </div>
+            <div class="seg">
+              <span class="seg-i">单次</span>
+              <span class="seg-i">N 次</span>
+              <span class="seg-i seg-i--on">循环</span>
+            </div>
+            <div class="steplist">
+              
+            <div class="srow">
+              <span class="srow-dot srow-dot--tap"></span>
+              <span class="srow-name">点击</span>
+              <span class="srow-sum">坐标 50.0% · 40.2%</span>
+              <span class="fbtn fbtn--ghost fbtn--xs"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 18 6-6-6-6"/></svg></span>
+            </div>
+            <div class="srow">
+              <span class="srow-dot srow-dot--wait"></span>
+              <span class="srow-name">等待</span>
+              <span class="srow-sum">1000 ms</span>
+              <span class="fbtn fbtn--ghost fbtn--xs"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 18 6-6-6-6"/></svg></span>
+            </div>
+            <div class="srow">
+              <span class="srow-dot srow-dot--swipe"></span>
+              <span class="srow-name">滑动</span>
+              <span class="srow-sum">上滑 · 400 ms</span>
+              <span class="fbtn fbtn--ghost fbtn--xs"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 18 6-6-6-6"/></svg></span>
+            </div>
+            <div class="srow">
+              <span class="srow-dot srow-dot--launch"></span>
+              <span class="srow-name">启动应用</span>
+              <span class="srow-sum">com.example.app</span>
+              <span class="fbtn fbtn--ghost fbtn--xs"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 18 6-6-6-6"/></svg></span>
+            </div>
+            <div class="srow">
+              <span class="srow-dot srow-dot--shot"></span>
+              <span class="srow-name">截图</span>
+              <span class="srow-sum">存到本机</span>
+              <span class="fbtn fbtn--ghost fbtn--xs"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 18 6-6-6-6"/></svg></span>
+            </div>
+            </div>
+            <div class="ed-add"><span class="fbtn fbtn--ghost fbtn--xs"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span>添加步骤</div>
+          </div>
+        </div>      </div>
+    </div>
+        <div class="cap">07-panel-editor.png</div>
+      </div>
+      <div class="screen">
+    <div class="screen">
+      <div class="phone" id="phone-08">
+        <div class="wallpaper"></div>
+      <div class="sb">
+        <span>9:41</span>
+        <span class="sb-r"><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 18v-2M9 18v-5M14 18v-8M19 18V6"/></svg><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2" y="7" width="17" height="10" rx="2.5"/><path d="M21.5 10.5v3"/></svg></span>
+      </div>
+      <div class="gesture"></div>
+        <div class="panel panel--tall">
+          <div class="panel-top">
+            <span class="fbtn fbtn--ghost"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></span>
+            <span class="panel-title">编辑流程</span>
+            <span class="fbtn fbtn--save"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg></span>
+          </div>
+          <div class="panel-body">
+            <div class="ed-name">
+              <span class="ed-name-t">订单确认</span>
+              <span class="fbtn fbtn--ghost fbtn--xs"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg></span>
+            </div>
+            <div class="seg">
+              <span class="seg-i">单次</span>
+              <span class="seg-i">N 次</span>
+              <span class="seg-i seg-i--on">循环</span>
+            </div>
+            <div class="steplist">
+              
+            <div class="srow srow--open">
+              <span class="srow-dot srow-dot--tap"></span>
+              <span class="srow-name">点击</span>
+              <span class="srow-sum">坐标 50.0% · 40.2%</span>
+              <span class="fbtn fbtn--ghost fbtn--xs"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></span>
+            </div>
+              <div class="sparams">
+                
+              <div class="stepper">
+                <span class="stepper-lb">前置延迟</span>
+                <span class="stepper-ctl">
+                  <span class="fbtn fbtn--ghost fbtn--sm"><svg class="ic ic-14" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/></svg></span>
+                  <span class="stepper-val mono">0</span>
+                  <span class="fbtn fbtn--ghost fbtn--sm"><svg class="ic ic-14" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span>
+                </span>
+              </div>
+                
+              <div class="stepper">
+                <span class="stepper-lb">重复次数</span>
+                <span class="stepper-ctl">
+                  <span class="fbtn fbtn--ghost fbtn--sm"><svg class="ic ic-14" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/></svg></span>
+                  <span class="stepper-val mono">1</span>
+                  <span class="fbtn fbtn--ghost fbtn--sm"><svg class="ic ic-14" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span>
+                </span>
+              </div>
+                
+              <div class="stepper">
+                <span class="stepper-lb">重复间隔</span>
+                <span class="stepper-ctl">
+                  <span class="fbtn fbtn--ghost fbtn--sm"><svg class="ic ic-14" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/></svg></span>
+                  <span class="stepper-val mono">500</span>
+                  <span class="fbtn fbtn--ghost fbtn--sm"><svg class="ic ic-14" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span>
+                </span>
+              </div>
+                
+              <div class="stepper">
+                <span class="stepper-lb">随机抖动</span>
+                <span class="stepper-ctl">
+                  <span class="fbtn fbtn--ghost fbtn--sm"><svg class="ic ic-14" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/></svg></span>
+                  <span class="stepper-val mono">0</span>
+                  <span class="fbtn fbtn--ghost fbtn--sm"><svg class="ic ic-14" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span>
+                </span>
+              </div>
+                <div class="snote">
+                  <span class="snote-lb">备注</span>
+                  <span class="snote-v">点击确认按钮</span>
+                </div>
+              </div>
+              
+            <div class="srow">
+              <span class="srow-dot srow-dot--wait"></span>
+              <span class="srow-name">等待</span>
+              <span class="srow-sum">1000 ms</span>
+              <span class="fbtn fbtn--ghost fbtn--xs"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 18 6-6-6-6"/></svg></span>
+            </div>
+            <div class="srow">
+              <span class="srow-dot srow-dot--swipe"></span>
+              <span class="srow-name">滑动</span>
+              <span class="srow-sum">上滑 · 400 ms</span>
+              <span class="fbtn fbtn--ghost fbtn--xs"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 18 6-6-6-6"/></svg></span>
+            </div>
+            </div>
+            <div class="ed-add"><span class="fbtn fbtn--ghost fbtn--xs"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span>添加步骤</div>
+          </div>
+        </div>      </div>
+    </div>
+        <div class="cap">08-panel-step.png</div>
+      </div>
+      <div class="screen">
+    <div class="screen">
+      <div class="phone" id="phone-09">
+        <div class="wallpaper"></div>
+      <div class="sb">
+        <span>9:41</span>
+        <span class="sb-r"><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 18v-2M9 18v-5M14 18v-8M19 18V6"/></svg><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2" y="7" width="17" height="10" rx="2.5"/><path d="M21.5 10.5v3"/></svg></span>
+      </div>
+      <div class="gesture"></div>
+        <div class="panel">
+          <div class="panel-top">
+            <span class="fbtn fbtn--ghost"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></span>
+            <span class="panel-title">运行记录</span>
+            <span class="panel-link">清空</span>
+          </div>
+          <div class="panel-body">
+            
+            <div class="hrow">
+              <span class="dot dot--ok"></span>
+              <span class="hrow-main">
+                <span class="hrow-n">订单确认</span>
+                <span class="hrow-m">10:24 · 6s · 12/12 步</span>
+                
+              </span>
+            </div>
+            <div class="hrow">
+              <span class="dot dot--fail"></span>
+              <span class="hrow-main">
+                <span class="hrow-n">商品筛选</span>
+                <span class="hrow-m">09:12 · 3s · 4/8 步</span>
+                <span class="hrow-e">第 5 步 点击超时</span>
+              </span>
+            </div>
+            <div class="hrow">
+              <span class="dot dot--ok"></span>
+              <span class="hrow-main">
+                <span class="hrow-n">消息清理</span>
+                <span class="hrow-m">昨天 · 22s · 24/24 步</span>
+                
+              </span>
+            </div>
+            <div class="hrow">
+              <span class="dot dot--stop"></span>
+              <span class="hrow-main">
+                <span class="hrow-n">订单确认</span>
+                <span class="hrow-m">昨天 · 1s · 2/12 步</span>
+                
+              </span>
+            </div>
+          </div>
+        </div>      </div>
+    </div>
+        <div class="cap">09-panel-history.png</div>
+      </div>
+      <div class="screen">
+    <div class="screen">
+      <div class="phone" id="phone-10">
+        <div class="wallpaper"></div>
+      <div class="sb">
+        <span>9:41</span>
+        <span class="sb-r"><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 18v-2M9 18v-5M14 18v-8M19 18V6"/></svg><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2" y="7" width="17" height="10" rx="2.5"/><path d="M21.5 10.5v3"/></svg></span>
+      </div>
+      <div class="gesture"></div>
+        <div class="panel panel--dialog">
+          <div class="delbox">
+            <div class="delbox-t">删除「订单确认」？</div>
+            <div class="delbox-s">此操作不可撤销</div>
+            <div class="delbox-acts">
+              <span class="btn btn--outline">取消</span>
+              <span class="btn btn--danger">删除</span>
+            </div>
+          </div>
+        </div>      </div>
+    </div>
+        <div class="cap">10-panel-delete.png</div>
+      </div>
+      <div class="screen">
+    <div class="screen">
+      <div class="phone" id="phone-11">
+        <div class="wallpaper"></div>
+      <div class="sb">
+        <span>9:41</span>
+        <span class="sb-r"><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 18v-2M9 18v-5M14 18v-8M19 18V6"/></svg><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2" y="7" width="17" height="10" rx="2.5"/><path d="M21.5 10.5v3"/></svg></span>
+      </div>
+      <div class="gesture"></div>
+        <div class="panel">
+          
+        <div class="panel-top">
+          <span class="dot dot--warn"></span>
+          <span class="panel-status">权限缺失</span>
+          <span class="panel-tools"><span class="pbtn"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span><span class="pbtn"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="pbtn"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></span></span>
+        </div>
+          <div class="panel-body">
+            <div class="perm">
+              <div class="perm-t">未开启无障碍，无法执行</div>
+              <div class="perm-acts">
+                <span class="pill pill--outline">无障碍</span>
+                <span class="pill pill--outline">悬浮窗</span>
+              </div>
+            </div>
+            
+          <div class="frow">
+            <div class="frow-l1">
+              <span class="frow-name">订单确认</span>
+              <span class="frow-acts">
+                <span class="fbtn fbtn--run"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="6 3 20 12 6 21 6 3"/></svg></span>
+                <span class="fbtn fbtn--ghost"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg></span>
+              </span>
+            </div>
+            <div class="frow-l2">12 步 · 循环 · 上次 10:24</div>
+            
+          </div>
+          <div class="frow">
+            <div class="frow-l1">
+              <span class="frow-name">商品筛选</span>
+              <span class="frow-acts">
+                <span class="fbtn fbtn--run"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="6 3 20 12 6 21 6 3"/></svg></span>
+                <span class="fbtn fbtn--ghost"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg></span>
+              </span>
+            </div>
+            <div class="frow-l2">8 步 · 单次 · 上次 昨天</div>
+            
+          </div>
+          <div class="frow">
+            <div class="frow-l1">
+              <span class="frow-name">消息清理</span>
+              <span class="frow-acts">
+                <span class="fbtn fbtn--run"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="6 3 20 12 6 21 6 3"/></svg></span>
+                <span class="fbtn fbtn--ghost"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg></span>
+              </span>
+            </div>
+            <div class="frow-l2">24 步 · 循环 · 上次 周一</div>
+            
+          </div>
+          </div>
+          
+        <div class="panel-foot">
+          <span class="foot-item">
+            <span class="foot-ic"><svg class="ic ic-20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span>
+            <span class="foot-lb">新建</span>
+          </span><span class="foot-item">
+            <span class="foot-ic foot-ic--rec"><svg class="ic ic--fill ic-20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/></svg></span>
+            <span class="foot-lb">录制</span>
+          </span><span class="foot-item">
+            <span class="foot-ic"><svg class="ic ic-20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v12"/><path d="m8 11 4 4 4-4"/><path d="M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4"/></svg></span>
+            <span class="foot-lb">导入</span>
+          </span><span class="foot-item">
+            <span class="foot-ic"><svg class="ic ic-20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 15V3"/><path d="m8 7 4-4 4 4"/><path d="M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4"/></svg></span>
+            <span class="foot-lb">导出</span>
+          </span>
+        </div>
+        </div>      </div>
+    </div>
+        <div class="cap">11-panel-permission.png</div>
+      </div>
+      <div class="screen">
+    <div class="screen">
+      <div class="phone" id="phone-12">
+        <div class="wallpaper"></div>
+      <div class="sb">
+        <span>9:41</span>
+        <span class="sb-r"><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 18v-2M9 18v-5M14 18v-8M19 18V6"/></svg><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2" y="7" width="17" height="10" rx="2.5"/><path d="M21.5 10.5v3"/></svg></span>
+      </div>
+      <div class="gesture"></div>
+        <div class="panel">
+          <div class="panel-top">
+            <span class="fbtn fbtn--ghost"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></span>
+            <span class="panel-title">执行参数</span>
+            <span class="panel-spacer"></span>
+          </div>
+          <div class="panel-body">
+            <div class="setgroup">
+              
+              <div class="stepper">
+                <span class="stepper-lb">默认间隔</span>
+                <span class="stepper-ctl">
+                  <span class="fbtn fbtn--ghost fbtn--sm"><svg class="ic ic-14" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/></svg></span>
+                  <span class="stepper-val mono">500</span>
+                  <span class="fbtn fbtn--ghost fbtn--sm"><svg class="ic ic-14" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span>
+                </span>
+              </div>
+              
+              <div class="stepper">
+                <span class="stepper-lb">随机抖动</span>
+                <span class="stepper-ctl">
+                  <span class="fbtn fbtn--ghost fbtn--sm"><svg class="ic ic-14" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/></svg></span>
+                  <span class="stepper-val mono">0</span>
+                  <span class="fbtn fbtn--ghost fbtn--sm"><svg class="ic ic-14" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span>
+                </span>
+              </div>
+              
+              <div class="stepper">
+                <span class="stepper-lb">手势间隙</span>
+                <span class="stepper-ctl">
+                  <span class="fbtn fbtn--ghost fbtn--sm"><svg class="ic ic-14" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/></svg></span>
+                  <span class="stepper-val mono">60</span>
+                  <span class="fbtn fbtn--ghost fbtn--sm"><svg class="ic ic-14" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span>
+                </span>
+              </div>
+            </div>
+            <div class="setgroup setgroup--div">
+              
+              <div class="swrow">
+                <span class="swrow-lb">保持屏幕常亮</span>
+                <span class="switch switch--on"><i></i></span>
+              </div>
+              
+              <div class="swrow">
+                <span class="swrow-lb">结束后通知</span>
+                <span class="switch switch--on"><i></i></span>
+              </div>
+              
+              <div class="swrow">
+                <span class="swrow-lb">运行时显示点击位置</span>
+                <span class="switch switch--on"><i></i></span>
+              </div>
+            </div>
+          </div>
+        </div>      </div>
+    </div>
+        <div class="cap">12-panel-settings.png</div>
+      </div>
+      <div class="screen">
+    <div class="screen">
+      <div class="phone" id="phone-13">
+        <div class="wallpaper"></div>
+      <div class="sb">
+        <span>9:41</span>
+        <span class="sb-r"><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 18v-2M9 18v-5M14 18v-8M19 18V6"/></svg><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2" y="7" width="17" height="10" rx="2.5"/><path d="M21.5 10.5v3"/></svg></span>
+      </div>
+      <div class="gesture"></div>
+        <div class="cross" style="left:167px; top:311px;">
+          <span class="cross-disc"></span>
+          <span class="cross-h cross-h--h"></span>
+          <span class="cross-h cross-h--v"></span>
+        </div>
+        <div class="xpanel">
+          <div class="xpanel-top">
+            <div class="seg seg--sm">
+              <span class="seg-i seg-i--on">点击</span>
+              <span class="seg-i">长按</span>
+              <span class="seg-i">起点</span>
+              <span class="seg-i">终点</span>
+            </div>
+            <span class="fbtn fbtn--ghost fbtn--xs xpanel-x"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span>
+          </div>
+          <div class="xpos mono">
+            <div>X 50.0% · 195px</div>
+            <div>Y 40.2% · 339px</div>
+          </div>
+          <div class="xnudge">
+            <span class="nudge nudge--up"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></span>
+            <span class="nudge nudge--left"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></span>
+            <span class="nudge nudge--down"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg></span>
+            <span class="nudge nudge--right"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
+          </div>
+          <div class="btn btn--brand btn--wide">添加</div>
+        </div>      </div>
+    </div>
+        <div class="cap">13-crosshair.png</div>
+      </div>
+      <div class="screen">
+    <div class="screen">
+      <div class="phone" id="phone-14">
+        <div class="wallpaper"></div>
+      <div class="sb">
+        <span>9:41</span>
+        <span class="sb-r"><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 18v-2M9 18v-5M14 18v-8M19 18V6"/></svg><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2" y="7" width="17" height="10" rx="2.5"/><path d="M21.5 10.5v3"/></svg></span>
+      </div>
+      <div class="gesture"></div>
+        <div class="rbar">
+          <span class="rbar-stat">
+            <span class="rbar-dot"><i class="rbar-pulse"></i></span>
+            <i class="rbar-badge">7</i>
+          </span>
+          <span class="rbar-pick"><svg class="ic ic-22" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="7"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/></svg></span>
+          <span class="rbar-done"><svg class="ic ic-22" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg></span>
+        </div>      </div>
+    </div>
+        <div class="cap">14-record.png</div>
+      </div>
+      <div class="screen">
+    <div class="screen">
+      <div class="phone" id="phone-15">
+        
+      <div class="sb">
+        <span>9:41</span>
+        <span class="sb-r"><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 18v-2M9 18v-5M14 18v-8M19 18V6"/></svg><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2" y="7" width="17" height="10" rx="2.5"/><path d="M21.5 10.5v3"/></svg></span>
+      </div>
+      <div class="gesture"></div>
+        <div class="launcher">
+          <div class="l-brand">
+            <span class="l-mark"><svg class="ic ic-28" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.5v5M12 15.5v5M3.5 12h5M15.5 12h5"/><circle cx="12" cy="12" r="2.4"/></svg></span>
+            <span class="l-names">
+              <span class="l-name">AutoPass</span>
+              <span class="l-sub">本地自动化执行器</span>
+            </span>
+          </div>
+          <div class="l-perms">
+            <div class="l-perm">
+              <span class="l-perm-ic"><svg class="ic ic-24" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="4.5" r="1.8"/><path d="M12 8v6"/><path d="M6.5 11.5h11"/><path d="m9.5 21 2.5-7 2.5 7"/></svg></span>
+              <span class="l-perm-lb">无障碍服务</span>
+              <span class="l-perm-st l-perm-st--ok"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg></span>
+            </div>
+            <div class="l-perm">
+              <span class="l-perm-ic"><svg class="ic ic-24" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg></span>
+              <span class="l-perm-lb">显示在其他应用上层</span>
+              <span class="l-perm-st l-perm-st--link">去开启</span>
+            </div>
+          </div>
+          <div class="btn btn--brand btn--cta">显示悬浮面板</div>
+          <div class="l-foot">v0.1.11 · 数据仅存本机</div>
+        </div>      </div>
+    </div>
+        <div class="cap">15-launcher.png</div>
+      </div>
+      <div class="screen">
+    <div class="screen">
+      <div class="phone theme-light" id="phone-01-light">
+        <div class="wallpaper"></div>
+      <div class="sb">
+        <span>9:41</span>
+        <span class="sb-r"><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 18v-2M9 18v-5M14 18v-8M19 18V6"/></svg><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2" y="7" width="17" height="10" rx="2.5"/><path d="M21.5 10.5v3"/></svg></span>
+      </div>
+      <div class="gesture"></div>
+        <div class="fbar" data-state="idle">
+          <span class="fbar-line" style="--p:0%"></span>
+          <span class="fbar-btns">
+            <span class="fbtn fbtn--primary"><svg class="ic ic--fill ic-24" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="6 3 20 12 6 21 6 3"/></svg></span>
+            <span class="fbtn fbtn--off"><svg class="ic ic--fill ic-24" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="5" width="14" height="14" rx="2"/></svg></span>
+            <span class="fbtn fbtn--eye"><svg class="ic ic-22" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3.2" style="fill:currentColor;stroke:none"/></svg></span>
+            <span class="fbtn fbtn--ghost"><svg class="ic ic-22" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></span>
+          </span>
+        </div>      </div>
+    </div>
+        <div class="cap">01-floating-bar-idle-light.png</div>
+      </div>
+      <div class="screen">
+    <div class="screen">
+      <div class="phone theme-light" id="phone-04-light">
+        <div class="wallpaper"></div>
+      <div class="sb">
+        <span>9:41</span>
+        <span class="sb-r"><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 18v-2M9 18v-5M14 18v-8M19 18V6"/></svg><svg class="ic ic-15" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2" y="7" width="17" height="10" rx="2.5"/><path d="M21.5 10.5v3"/></svg></span>
+      </div>
+      <div class="gesture"></div>
+        <div class="panel">
+          
+        <div class="panel-top">
+          <span class="dot dot--ok"></span>
+          <span class="panel-status">就绪 · 3 个流程</span>
+          <span class="panel-tools"><span class="pbtn"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span><span class="pbtn"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="pbtn"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></span></span>
+        </div>
+          <div class="panel-body">
+            
+          <div class="frow">
+            <div class="frow-l1">
+              <span class="frow-name">订单确认</span>
+              <span class="frow-acts">
+                <span class="fbtn fbtn--run"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="6 3 20 12 6 21 6 3"/></svg></span>
+                <span class="fbtn fbtn--ghost"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg></span>
+              </span>
+            </div>
+            <div class="frow-l2">12 步 · 循环 · 上次 10:24</div>
+            
+          </div>
+          <div class="frow">
+            <div class="frow-l1">
+              <span class="frow-name">商品筛选</span>
+              <span class="frow-acts">
+                <span class="fbtn fbtn--run"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="6 3 20 12 6 21 6 3"/></svg></span>
+                <span class="fbtn fbtn--ghost"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg></span>
+              </span>
+            </div>
+            <div class="frow-l2">8 步 · 单次 · 上次 昨天</div>
+            
+          </div>
+          <div class="frow">
+            <div class="frow-l1">
+              <span class="frow-name">消息清理</span>
+              <span class="frow-acts">
+                <span class="fbtn fbtn--run"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="6 3 20 12 6 21 6 3"/></svg></span>
+                <span class="fbtn fbtn--ghost"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg></span>
+              </span>
+            </div>
+            <div class="frow-l2">24 步 · 循环 · 上次 周一</div>
+            
+          </div>
+          </div>
+          
+        <div class="panel-foot">
+          <span class="foot-item">
+            <span class="foot-ic"><svg class="ic ic-20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span>
+            <span class="foot-lb">新建</span>
+          </span><span class="foot-item">
+            <span class="foot-ic foot-ic--rec"><svg class="ic ic--fill ic-20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/></svg></span>
+            <span class="foot-lb">录制</span>
+          </span><span class="foot-item">
+            <span class="foot-ic"><svg class="ic ic-20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v12"/><path d="m8 11 4 4 4-4"/><path d="M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4"/></svg></span>
+            <span class="foot-lb">导入</span>
+          </span><span class="foot-item">
+            <span class="foot-ic"><svg class="ic ic-20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 15V3"/><path d="m8 7 4-4 4 4"/><path d="M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4"/></svg></span>
+            <span class="foot-lb">导出</span>
+          </span>
+        </div>
+        </div>      </div>
+    </div>
+        <div class="cap">04-panel-list-light.png</div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

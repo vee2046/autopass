@@ -1,0 +1,1825 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AutoPass · 悬浮优先 UI 设计系统 v2</title>
+<style id="tokens">
+/* ==========================================================================
+   AutoPass — UI 重设计 v2 · 设计 Token
+   悬浮优先 / Floating-First
+   --------------------------------------------------------------------------
+   本文件是唯一真源（single source of truth）。
+   screens.html 与 index.html 的第一个 style 块均由本文件注入生成，请勿单独改样式。
+   Compose 侧请按 README.md「可直接抄的 Kotlin 片段」一节 1:1 翻译。
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. 主题令牌
+   -------------------------------------------------------------------------- */
+
+:root,
+.theme-dark {
+  color-scheme: dark;
+
+  /* 背景层级 */
+  --bg:            #0B0E14;
+  --surface-1:     #12161F;
+  --surface-2:     #1A1F2B;
+  --surface-3:     #232936;
+  --surface-4:     #2C3442;
+  --scrim:         rgba(5, 7, 11, 0.72);
+
+  /* 描边 */
+  --border:        #2A3140;
+  --border-strong: #3A4354;
+
+  /* 文字 */
+  --text-1:        #E8ECF5;
+  --text-2:        #9AA5B8;
+  --text-3:        #7C879A;   /* AA 调亮：#0B0E14 上 5.3:1（#6C7586 只有 4.16:1） */
+
+  /* 品牌 */
+  --brand:         #4C8DFF;
+  --brand-soft:    rgba(76, 141, 255, 0.14);
+  --brand-soft-2:  rgba(76, 141, 255, 0.26);
+  --brand-ink:     #04122B;
+
+  /* 语义状态 */
+  --run:           #2FD3A5;
+  --run-soft:      rgba(47, 211, 165, 0.14);
+  --pause:         #FFB020;
+  --pause-soft:    rgba(255, 176, 32, 0.14);
+  --rec:           #FF4D5E;
+  --rec-soft:      rgba(255, 77, 94, 0.14);
+  --danger:        #FF6B76;
+  --danger-soft:   rgba(255, 107, 118, 0.14);
+  --ok:            #35D07F;
+  --ok-soft:       rgba(53, 208, 127, 0.14);
+
+  /* 产品识别色：执行位置准星 */
+  --crosshair:     #FFF200;
+
+  /* 阴影 */
+  --shadow:        0 10px 30px rgba(0, 0, 0, 0.45);
+  --shadow-sm:     0 2px 8px rgba(0, 0, 0, 0.30);
+  --shadow-lg:     0 18px 48px rgba(0, 0, 0, 0.55);
+  --inner-glow:    inset 0 1px 0 rgba(255, 255, 255, 0.045);
+
+  /* 悬浮层玻璃 */
+  --glass-bg:      rgba(18, 22, 31, 0.92);
+  --glass-border:  rgba(255, 255, 255, 0.09);
+  --glass-blur:    blur(18px) saturate(1.35);
+  --hairline:      rgba(255, 255, 255, 0.07);
+  --chip-bg:       rgba(255, 255, 255, 0.10);
+}
+
+.theme-light {
+  color-scheme: light;
+
+  --bg:            #F4F6FA;
+  --surface-1:     #FFFFFF;
+  --surface-2:     #F0F3F8;
+  --surface-3:     #E6EBF3;
+  --surface-4:     #DCE3ED;
+  --scrim:         rgba(18, 22, 31, 0.45);
+
+  --border:        #E1E7F0;
+  --border-strong: #C9D3E2;
+
+  --text-1:        #12161F;
+  --text-2:        #5A6577;
+  --text-3:        #6C7586;   /* 白底上 4.6:1 */
+
+  --brand:         #2563EB;
+  --brand-soft:    rgba(37, 99, 235, 0.10);
+  --brand-soft-2:  rgba(37, 99, 235, 0.20);
+  --brand-ink:     #FFFFFF;
+
+  --run:           #0E9E76;
+  --run-soft:      rgba(14, 158, 118, 0.12);
+  --pause:         #B06E00;
+  --pause-soft:    rgba(176, 110, 0, 0.12);
+  --rec:           #D62B3E;
+  --rec-soft:      rgba(214, 43, 62, 0.12);
+  --danger:        #D93A45;
+  --danger-soft:    rgba(217, 58, 69, 0.12);
+  --ok:            #16994F;
+  --ok-soft:       rgba(22, 153, 79, 0.12);
+
+  --crosshair:     #E3C900;
+
+  --shadow:        0 8px 24px rgba(16, 24, 40, 0.10);
+  --shadow-sm:     0 1px 4px rgba(16, 24, 40, 0.08);
+  --shadow-lg:     0 14px 36px rgba(16, 24, 40, 0.16);
+  --inner-glow:    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+
+  --glass-bg:      rgba(255, 255, 255, 0.94);
+  --glass-border:  rgba(16, 22, 36, 0.10);
+  --glass-blur:    blur(18px) saturate(1.2);
+  --hairline:      rgba(16, 22, 36, 0.08);
+  --chip-bg:       rgba(16, 22, 36, 0.06);
+}
+
+/* --------------------------------------------------------------------------
+   2. 步骤类型色（贯穿全局）
+   -------------------------------------------------------------------------- */
+
+:root {
+  --step-tap:          #4C8DFF;
+  --step-long-press:   #A78BFA;
+  --step-swipe:        #2FD3A5;
+  --step-wait:         #8A93A6;
+  --step-launch-app:   #FFA657;
+  --step-key:          #38BDF8;
+  --step-screenshot:   #F472B6;
+
+  --step-tap-soft:          rgba(76, 139, 255, 0.16);
+  --step-long-press-soft:   rgba(167, 139, 250, 0.16);
+  --step-swipe-soft:        rgba(47, 211, 165, 0.16);
+  --step-wait-soft:         rgba(138, 147, 166, 0.18);
+  --step-launch-app-soft:   rgba(255, 166, 87, 0.16);
+  --step-key-soft:          rgba(56, 189, 248, 0.16);
+  --step-screenshot-soft:   rgba(244, 114, 182, 0.16);
+}
+
+/* --------------------------------------------------------------------------
+   3. 字体与字阶
+   -------------------------------------------------------------------------- */
+
+:root {
+  --font-sans: "Inter", "PingFang SC", "HarmonyOS Sans SC", "Noto Sans SC",
+               system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, monospace;
+
+  --fs-product: 20px;  --lh-product: 26px;
+  --fs-title:   15px;  --lh-title:   20px;
+  --fs-name:    14px;  --lh-name:    18px;
+  --fs-body:    13px;  --lh-body:    18px;
+  --fs-label:   12px;  --lh-label:   16px;
+  --fs-caption: 11px;  --lh-caption: 16px;
+  --fs-micro:   10px;  --lh-micro:   12px;
+}
+
+/* --------------------------------------------------------------------------
+   4. 间距 / 圆角 / 描边
+   -------------------------------------------------------------------------- */
+
+:root {
+  --sp-1: 4px;   --sp-2: 8px;   --sp-3: 12px;  --sp-4: 16px;
+  --sp-5: 20px;  --sp-6: 24px;  --sp-8: 32px;
+
+  --r-panel:   20px;   /* 全功能页 */
+  --r-bar:     26px;   /* 简化版 / 录制条胶囊 */
+  --r-xpanel:  18px;   /* 准星面板 */
+  --r-block:   14px;
+  --r-button:  14px;
+  --r-pill:    999px;
+
+  --stroke: 1px;
+
+  /* 悬浮层几何 */
+  --ov-left:      8px;    /* 左边距 */
+  --fbar-w:      52px;   /* 简化版宽 */
+  --fbar-h:     184px;   /* 简化版高 */
+  --panel-w:    236px;   /* 全功能页宽（≤ 390 × 2/3 = 260） */
+  --xpanel-w:   200px;   /* 准星面板宽 */
+  --rbar-w:      48px;   /* 录制条宽 */
+}
+
+/* --------------------------------------------------------------------------
+   5. 基础重置
+   -------------------------------------------------------------------------- */
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--text-1);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+button, input, textarea, select {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: inherit;
+}
+
+h1, h2, h3, h4, p, ul, ol, figure { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
+
+/* --------------------------------------------------------------------------
+   6. 字阶工具类
+   -------------------------------------------------------------------------- */
+
+.t-product { font-size: var(--fs-product); line-height: var(--lh-product); font-weight: 600; letter-spacing: -0.005em; }
+.t-title   { font-size: var(--fs-title);   line-height: var(--lh-title);   font-weight: 600; }
+.t-name    { font-size: var(--fs-name);    line-height: var(--lh-name);    font-weight: 600; }
+.t-body    { font-size: var(--fs-body);    line-height: var(--lh-body);    font-weight: 500; }
+.t-label   { font-size: var(--fs-label);   line-height: var(--lh-label);   font-weight: 400; }
+.t-caption { font-size: var(--fs-caption); line-height: var(--lh-caption); font-weight: 400; }
+.t-micro   { font-size: var(--fs-micro);   line-height: var(--lh-micro);   font-weight: 400; }
+
+.c-1 { color: var(--text-1); }
+.c-2 { color: var(--text-2); }
+.c-3 { color: var(--text-3); }
+.c-brand { color: var(--brand); }
+.c-ok { color: var(--ok); }
+.c-rec { color: var(--rec); }
+.c-warn { color: var(--pause); }
+.c-danger { color: var(--danger); }
+.c-run { color: var(--run); }
+
+.w-400 { font-weight: 400; }
+.w-500 { font-weight: 500; }
+.w-600 { font-weight: 600; }
+.w-700 { font-weight: 700; }
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  letter-spacing: -0.01em;
+}
+
+/* 中西文混排间隙 0.18em */
+.latin { margin-left: 0.18em; }
+
+.nowrap { white-space: nowrap; }
+.ellip {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* --------------------------------------------------------------------------
+   7. 图标（24 网格 / stroke 1.75 / round cap+join）
+   -------------------------------------------------------------------------- */
+
+.ic {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: -0.16em;
+}
+.ic-14 { width: 14px; height: 14px; }
+.ic-15 { width: 15px; height: 15px; }
+.ic-16 { width: 16px; height: 16px; }
+.ic-18 { width: 18px; height: 18px; }
+.ic-20 { width: 20px; height: 20px; }
+.ic-22 { width: 22px; height: 22px; }
+.ic-24 { width: 24px; height: 24px; }
+.ic-28 { width: 28px; height: 28px; }
+
+/* 实心图标：品牌蓝实心播放三角、危险红实心圆角方块、明黄实心瞳孔 —— 填充色随 currentColor */
+.ic--fill { fill: currentColor; stroke: none; }
+
+/* --------------------------------------------------------------------------
+   8. 手机外框
+   -------------------------------------------------------------------------- */
+
+.phone {
+  position: relative;
+  width: 390px;
+  height: 844px;
+  flex: none;
+  overflow: hidden;
+  border-radius: 44px;
+  background: var(--bg);
+  color: var(--text-1);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-lg);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+/* 状态栏 */
+.sb {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 44px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 26px 0 30px;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--text-1);
+  pointer-events: none;
+}
+.sb-r { display: flex; align-items: center; gap: 6px; }
+.sb-r .ic { width: 15px; height: 15px; stroke-width: 2; }
+
+/* 手势条 */
+.gesture {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 134px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--text-1);
+  opacity: 0.28;
+  z-index: 41;
+  pointer-events: none;
+}
+
+/* --------------------------------------------------------------------------
+   9. 背景（中性抽象壁纸 · 无任何文字/图标/卡片）
+   -------------------------------------------------------------------------- */
+
+.wallpaper {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(115% 78% at 14% 6%,  rgba(90, 130, 205, 0.20), transparent 62%),
+    radial-gradient(88%  66% at 92% 24%, rgba(130, 112, 190, 0.15), transparent 60%),
+    radial-gradient(104% 86% at 58% 100%, rgba(72, 150, 160, 0.13), transparent 66%),
+    linear-gradient(162deg, #171C26 0%, #10141C 48%, #080B11 100%);
+}
+.theme-light .wallpaper {
+  background:
+    radial-gradient(112% 74% at 16% 8%,  rgba(90, 130, 205, 0.16), transparent 62%),
+    radial-gradient(86%  64% at 90% 26%, rgba(130, 112, 190, 0.10), transparent 60%),
+    linear-gradient(164deg, #F8FAFD 0%, #EEF2F8 52%, #E4EAF3 100%);
+}
+
+/* --------------------------------------------------------------------------
+   10. 悬浮层 · 通用玻璃底 + 图标按钮
+   -------------------------------------------------------------------------- */
+
+.glass {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-lg), var(--inner-glow);
+}
+
+.fbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 8px;
+  color: var(--text-2);
+  transition: background-color .16s ease;
+}
+.fbtn--ghost { color: var(--text-2); }
+.fbtn--sm { width: 22px; height: 22px; border-radius: 7px; }
+.fbtn--xs { width: 20px; height: 20px; border-radius: 6px; }
+.fbtn--run { color: var(--brand); }
+.fbtn--danger { color: var(--danger); }
+.fbtn--off { color: var(--text-3); opacity: .72; }
+.fbtn--save { color: var(--brand); }
+.fbtn--primary {
+  width: 44px; height: 44px;
+  color: var(--brand);
+  border-radius: 50%;
+}
+.fbtn--eye { color: var(--crosshair); }
+
+/* --------------------------------------------------------------------------
+   11. 悬浮层 · 简化版胶囊（52 × 184 · 零文字）
+   -------------------------------------------------------------------------- */
+
+.fbar {
+  position: absolute;
+  left: var(--ov-left);
+  top: 50%;
+  transform: translateY(-50%);
+  width: var(--fbar-w);
+  height: var(--fbar-h);
+  border-radius: var(--r-bar);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-lg), var(--inner-glow);
+  overflow: hidden;          /* 让进度线沿胶囊圆角裁切，不外溢 */
+  z-index: 20;
+}
+.fbar-btns {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  padding: 4px;
+}
+/* 简化版的 4 个按钮统一 44 × 44 */
+.fbar-btns .fbtn {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+
+/* 左内缘 3px 竖向进度线：空闲透明，运行时按 stepIndex/totalSteps 填充 */
+.fbar-line {
+  position: absolute;
+  left: 2px;
+  top: 20px;
+  bottom: 20px;
+  width: 3px;
+  border-radius: 2px;
+  background: transparent;
+  overflow: hidden;
+}
+.fbar--active .fbar-line { background: rgba(255, 255, 255, 0.12); }
+.theme-light .fbar--active .fbar-line { background: rgba(16, 22, 36, 0.12); }
+.fbar-line::after {
+  content: "";
+  position: absolute;
+  left: 0; top: 0;
+  width: 100%;
+  height: var(--p, 0%);
+  background: var(--brand);
+  border-radius: 2px;
+}
+
+/* 暂停态：进度条与执行按钮同时转琥珀色。
+   颜色语义：蓝色 = 引擎正在跑；琥珀 = 进度被冻住。
+   没有这层区分的话，暂停态的 ▶ 和空闲态的 ▶ 完全一样，用户分不出来。 */
+.fbar[data-state="paused"] .fbar-line::after { background: var(--pause); }
+.fbar[data-state="paused"] .fbtn--primary { color: var(--pause); }
+
+/* 停止按钮：运行/暂停中为危险红，空闲为禁用灰 */
+.fbar[data-state="running"] .fbtn--danger,
+.fbar[data-state="paused"]  .fbtn--danger { color: var(--danger); }
+
+/* --------------------------------------------------------------------------
+   12. 悬浮层 · 全功能页（236 宽单列）
+   -------------------------------------------------------------------------- */
+
+.panel {
+  position: absolute;
+  left: var(--ov-left);
+  top: 50%;
+  transform: translateY(-50%);
+  width: var(--panel-w);
+  max-height: 60%;
+  border-radius: var(--r-panel);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-lg), var(--inner-glow);
+  overflow: hidden;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+}
+.panel--tall { max-height: 66%; }
+.panel--dialog { width: var(--panel-w); }
+
+.panel-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 10px;
+  flex: none;
+}
+.panel-status {
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+  color: var(--text-2);
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.panel-title {
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: 600;
+  color: var(--text-1);
+  flex: 1 1 auto;
+  text-align: center;
+}
+.panel-spacer { width: 24px; flex: none; }
+.panel-tools { display: flex; align-items: center; gap: 2px; flex: none; }
+.pbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--text-2);
+}
+.panel-link {
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+  flex: none;
+}
+
+.panel-body {
+  padding: 0 10px 10px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* 状态点 */
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--text-3);
+}
+.dot--ok   { background: var(--ok); }
+.dot--run  { background: var(--ok); }
+.dot--warn { background: var(--pause); }
+.dot--fail { background: var(--danger); }
+.dot--stop { background: var(--text-3); }
+.dot--rec  { background: var(--rec); }
+.dot--pulse { animation: dot-pulse 1.4s ease-in-out infinite; }
+@keyframes dot-pulse {
+  0%, 100% { opacity: 1;   transform: scale(1); }
+  50%      { opacity: .45; transform: scale(.78); }
+}
+
+/* --------------------------------------------------------------------------
+   13. 流程行 + 原地展开菜单
+   -------------------------------------------------------------------------- */
+
+.frow {
+  position: relative;
+  padding: 7px 0 8px;
+  border-bottom: 1px solid var(--hairline);
+}
+.frow:last-child { border-bottom: 0; }
+.frow-l1 {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+}
+.frow-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: 600;
+  color: var(--text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.frow-acts { display: flex; align-items: center; gap: 2px; flex: none; }
+.frow-l2 {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 正在运行的那一行：左侧 2px 品牌色竖条 */
+.frow--running { padding-left: 8px; }
+.frow--running::before {
+  content: "";
+  position: absolute;
+  left: 0; top: 7px; bottom: 8px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--brand);
+}
+
+.frow-menu {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--hairline);
+}
+
+/* --------------------------------------------------------------------------
+   14. 面板底部操作行（44 高）
+   -------------------------------------------------------------------------- */
+
+.panel-foot {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  flex: none;
+  border-top: 1px solid var(--hairline);
+  margin-top: 2px;
+}
+.foot-item {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 44px;
+  color: var(--text-2);
+}
+.foot-ic { height: 26px; display: flex; align-items: center; justify-content: center; }
+.foot-ic--rec { color: var(--rec); }
+.foot-lb {
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  color: var(--text-3);
+}
+
+/* --------------------------------------------------------------------------
+   15. 权限提示块
+   -------------------------------------------------------------------------- */
+
+.perm {
+  border: 1px solid rgba(255, 176, 32, 0.28);
+  background: rgba(255, 176, 32, 0.08);
+  border-radius: 10px;
+  padding: 8px 9px;
+  margin: 4px 0 8px;
+}
+.theme-light .perm { background: rgba(176, 110, 0, 0.07); border-color: rgba(176, 110, 0, 0.25); }
+.perm-t {
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+  color: var(--pause);
+}
+.perm-acts { display: flex; gap: 6px; margin-top: 7px; }
+.pill {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+}
+.pill--outline {
+  border: 1px solid var(--glass-border);
+  color: var(--text-2);
+}
+
+/* --------------------------------------------------------------------------
+   16. 分段胶囊
+   -------------------------------------------------------------------------- */
+
+.seg {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.03);
+}
+.theme-light .seg { background: rgba(16, 22, 36, 0.03); }
+.seg-i {
+  flex: 1 1 0;
+  text-align: center;
+  padding: 4px 8px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.seg-i--on {
+  color: var(--brand);
+  background: var(--brand-soft);
+  box-shadow: inset 0 0 0 1px var(--brand-soft-2);
+  font-weight: 600;
+}
+.seg--sm .seg-i { padding: 3px 4px; font-size: var(--fs-caption); line-height: var(--lh-caption); }
+
+/* --------------------------------------------------------------------------
+   17. 步进器 / 开关行
+   -------------------------------------------------------------------------- */
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+}
+.stepper-lb {
+  flex: 1 1 auto;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-2);
+}
+.stepper-ctl { display: flex; align-items: center; gap: 4px; flex: none; }
+.stepper-val {
+  min-width: 42px;
+  text-align: center;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.setgroup { display: flex; flex-direction: column; gap: 8px; padding: 4px 0 2px; }
+.setgroup--div { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--hairline); }
+
+.swrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 24px;
+}
+.swrow-lb {
+  flex: 1 1 auto;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-1);
+}
+.switch {
+  position: relative;
+  width: 28px;
+  height: 16px;
+  flex: none;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--glass-border);
+  background: transparent;
+}
+.switch i {
+  position: absolute;
+  top: 50%;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+.switch--on { border-color: var(--brand); }
+.switch--on i { left: auto; right: 2px; background: var(--text-1); }
+
+/* --------------------------------------------------------------------------
+   18. 编辑器 · 名称行 / 步骤列表 / 步骤参数
+   -------------------------------------------------------------------------- */
+
+.ed-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  margin: 2px 0 8px;
+}
+.ed-name-t {
+  font-size: var(--fs-name);
+  line-height: var(--lh-name);
+  font-weight: 600;
+  color: var(--text-1);
+}
+.steplist { margin-top: 6px; }
+.srow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  border-bottom: 1px solid var(--hairline);
+}
+.srow-dot {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border-radius: 3px;
+}
+.srow-dot--tap    { background: var(--step-tap); }
+.srow-dot--wait   { background: var(--step-wait); }
+.srow-dot--swipe  { background: var(--step-swipe); }
+.srow-dot--launch { background: var(--step-launch-app); }
+.srow-dot--shot   { background: var(--step-screenshot); }
+.srow-dot--long   { background: var(--step-long-press); }
+.srow-dot--key    { background: var(--step-key); }
+.srow-name {
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: 500;
+  color: var(--text-1);
+  flex: none;
+}
+.srow-sum {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sparams {
+  padding: 8px 0 8px 19px;
+  border-bottom: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.snote {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 22px;
+  margin-top: 2px;
+}
+.snote-lb {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-2);
+  flex: none;
+}
+.snote-v {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ed-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 32px;
+  margin-top: 6px;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-3);
+}
+
+/* --------------------------------------------------------------------------
+   19. 运行记录行
+   -------------------------------------------------------------------------- */
+
+.hrow {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.hrow:last-child { border-bottom: 0; }
+.hrow .dot { margin-top: 5px; }
+.hrow-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
+.hrow-n {
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: 500;
+  color: var(--text-1);
+}
+.hrow-m { font-size: var(--fs-caption); line-height: var(--lh-caption); color: var(--text-3); }
+.hrow-e { font-size: var(--fs-caption); line-height: var(--lh-caption); color: var(--danger); }
+
+/* --------------------------------------------------------------------------
+   20. 删除确认（整块替换 · 非 AlertDialog）
+   -------------------------------------------------------------------------- */
+
+.delbox {
+  padding: 20px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.delbox-t {
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: 600;
+  color: var(--text-1);
+  text-align: center;
+}
+.delbox-s {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-3);
+  margin-bottom: 12px;
+}
+.delbox-acts { display: flex; gap: 8px; width: 100%; }
+.delbox-acts .btn { flex: 1 1 0; }
+
+/* --------------------------------------------------------------------------
+   21. 按钮
+   -------------------------------------------------------------------------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--r-button);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.btn--outline {
+  border: 1px solid var(--glass-border);
+  color: var(--text-2);
+}
+.btn--danger {
+  background: var(--danger);
+  color: #1A0609;
+}
+.theme-light .btn--danger { color: #FFFFFF; }
+.btn--brand {
+  background: var(--brand);
+  color: #FFFFFF;
+}
+.btn--wide { width: 100%; }
+.btn--cta {
+  width: 200px;
+  height: 48px;
+  font-size: 15px;
+  line-height: 20px;
+  border-radius: 14px;
+}
+
+/* --------------------------------------------------------------------------
+   22. 准星取点（56px 准星 + 左下角 200px 面板）
+   -------------------------------------------------------------------------- */
+
+.cross {
+  position: absolute;
+  width: 56px;
+  height: 56px;
+  z-index: 25;
+  pointer-events: none;
+}
+.cross-disc {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 42px; height: 42px;
+  margin: -21px 0 0 -21px;
+  border-radius: 50%;
+  background: var(--crosshair);
+}
+.cross-h {
+  position: absolute;
+  background: #0B0E14;
+}
+.cross-h--h { left: 2px; right: 2px; top: 50%; height: 3px; margin-top: -1.5px; }
+.cross-h--v { top: 2px; bottom: 2px; left: 50%; width: 3px; margin-left: -1.5px; }
+
+.xpanel {
+  position: absolute;
+  left: var(--ov-left);
+  bottom: 24px;
+  width: var(--xpanel-w);
+  border-radius: var(--r-xpanel);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-lg), var(--inner-glow);
+  padding: 10px;
+  z-index: 26;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.xpanel-top { display: flex; align-items: center; gap: 4px; }
+.xpanel-top .seg { flex: 1 1 auto; min-width: 0; }
+
+.xpos {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-2);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.xnudge {
+  display: grid;
+  grid-template-columns: repeat(3, 24px);
+  grid-template-rows: repeat(2, 24px);
+  justify-content: center;
+  gap: 3px;
+}
+.nudge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  border: 1px solid var(--glass-border);
+  color: var(--text-2);
+}
+.nudge--up    { grid-area: 1 / 2 / 2 / 3; }
+.nudge--left  { grid-area: 2 / 1 / 3 / 2; }
+.nudge--down  { grid-area: 2 / 2 / 3 / 3; }
+.nudge--right { grid-area: 2 / 3 / 3 / 4; }
+
+/* --------------------------------------------------------------------------
+   23. 录制条（48 宽胶囊 · 零文字）
+   -------------------------------------------------------------------------- */
+
+.rbar {
+  position: absolute;
+  left: var(--ov-left);
+  top: 50%;
+  transform: translateY(-50%);
+  width: var(--rbar-w);
+  height: auto;
+  border-radius: 24px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-lg), var(--inner-glow);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 13px;
+  padding: 17px 0;
+}
+/* 状态行：脉动红点 + 已录步数。数字在红点【右侧】，
+   不叠在红点上（叠上去会把「正在录制」的红点整个盖掉）。 */
+.rbar-stat {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.rbar-dot {
+  position: relative;
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+.rbar-pulse {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--rec);
+  animation: rec-pulse 1.4s ease-in-out infinite;
+}
+@keyframes rec-pulse {
+  0%, 100% { transform: scale(1);    opacity: 1; }
+  50%      { transform: scale(1.25); opacity: .8; }
+}
+.rbar-badge {
+  flex: none;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 5px;
+  background: var(--chip-bg);
+  border: 1px solid var(--glass-border);
+  color: var(--text-1);
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 700;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+/* 录制中的「准星取点」入口 —— 明黄，与简化条上的「标记显隐」开关区分开 */
+.rbar-pick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--crosshair);
+}
+.rbar-done {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--brand);
+  color: #FFFFFF;
+}
+
+/* --------------------------------------------------------------------------
+   24. 全屏启动页（唯一一屏全屏界面）
+   -------------------------------------------------------------------------- */
+
+.launcher {
+  position: absolute;
+  inset: 0;
+  padding: 44px 24px 30px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 34px;
+}
+.l-brand { display: flex; align-items: center; gap: 14px; }
+.l-mark {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 13px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--brand);
+}
+.l-names { display: flex; flex-direction: column; gap: 2px; }
+.l-name {
+  font-size: var(--fs-product);
+  line-height: var(--lh-product);
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  color: var(--text-1);
+}
+.l-sub {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-3);
+}
+.l-perms { display: flex; flex-direction: column; gap: 2px; width: 240px; }
+.l-perm {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+}
+.l-perm-ic { color: var(--text-2); display: inline-flex; }
+.l-perm-lb {
+  flex: 1 1 auto;
+  font-size: var(--fs-name);
+  line-height: var(--lh-name);
+  color: var(--text-1);
+}
+.l-perm-st { display: inline-flex; align-items: center; flex: none; }
+.l-perm-st--ok { color: var(--ok); }
+.l-perm-st--link {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--brand);
+}
+.l-foot {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-3);
+}
+</style>
+<style id="page">
+  body { background: var(--bg); }
+  .wrap { max-width: 1440px; margin: 0 auto; padding: 56px 48px 120px; }
+  section { margin-bottom: 88px; }
+  .sec-h { display: flex; align-items: baseline; gap: 14px; margin-bottom: 8px; }
+  .sec-h h2 { font-size: 20px; font-weight: 700; letter-spacing: -0.005em; }
+  .sec-h .sec-n { font-family: var(--font-mono); font-size: 12px; color: var(--text-3); }
+  .sec-p { color: var(--text-2); font-size: 14px; line-height: 1.75; max-width: 780px; margin-bottom: 26px; }
+  .lede { font-size: 19px; line-height: 1.7; color: var(--text-1); max-width: 860px; font-weight: 500; }
+  .lede b { color: var(--brand); font-weight: 600; }
+
+  .pal { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .sw { display: flex; gap: 12px; align-items: flex-start; background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; padding: 12px; }
+  .sw-chip { width: 38px; height: 38px; border-radius: 10px; flex: none; border: 1px solid var(--border); }
+  .sw-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .sw-n { font-size: 12px; font-weight: 600; }
+  .sw-hex { font-size: 11px; color: var(--text-2); }
+  .sw-use { font-size: 11px; color: var(--text-3); line-height: 1.5; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-size: 11px; color: var(--text-3); font-weight: 600; text-transform: none; letter-spacing: 0.04em; }
+  td { color: var(--text-1); }
+  td.dim { color: var(--text-2); }
+  td .mono { font-size: 12px; color: var(--text-2); }
+
+  .spec { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .spec-card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 18px; padding: 22px; }
+  .spec-card h3 { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+  .spec-card .spec-sub { font-size: 12px; color: var(--text-3); margin-bottom: 18px; }
+  .spec-dim { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; font-size: 12px; }
+  .spec-dim dt { color: var(--text-3); }
+  .spec-dim dd { margin: 0; color: var(--text-1); }
+  .spec-art { display: flex; gap: 26px; align-items: flex-end; margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--border); }
+  .spec-art figure { margin: 0; text-align: center; }
+  .spec-art figcaption { font-size: 11px; color: var(--text-3); margin-top: 8px; font-family: var(--font-mono); }
+  .mini-phone { width: 118px; height: 255px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg); position: relative; overflow: hidden; }
+  .mini-phone .wallpaper { opacity: .5; }
+  .mini-fbar { position: absolute; left: 5px; top: 50%; transform: translateY(-50%); width: 16px; height: 56px; border-radius: 9px; background: var(--surface-1); border: 1px solid var(--border); }
+  .mini-panel { position: absolute; left: 5px; top: 50%; transform: translateY(-50%); width: 72px; border-radius: 7px; background: var(--surface-1); border: 1px solid var(--border); padding: 5px; }
+  .mini-panel i { display: block; height: 4px; border-radius: 2px; background: var(--surface-3); margin-bottom: 4px; }
+  .mini-panel i.brand { background: var(--brand); width: 40%; }
+
+  .comps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .comp { background: var(--surface-1); border: 1px solid var(--border); border-radius: 16px; padding: 18px; }
+  .comp h4 { font-size: 12px; font-weight: 600; margin-bottom: 3px; }
+  .comp .comp-d { font-size: 11px; color: var(--text-3); margin-bottom: 14px; line-height: 1.6; }
+  .comp-demo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+  .thumbs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 18px; }
+  .thumb { margin: 0; cursor: zoom-in; }
+  .thumb img { width: 100%; border-radius: 12px; border: 1px solid var(--border); display: block; background: #000; }
+  .thumb figcaption { margin-top: 8px; font-size: 12px; color: var(--text-1); display: flex; flex-direction: column; gap: 2px; }
+  .thumb figcaption span { font-family: var(--font-mono); font-size: 10px; color: var(--text-3); }
+
+  .lb { position: fixed; inset: 0; background: rgba(5,7,11,0.9); display: none; align-items: center; justify-content: center; z-index: 90; padding: 40px; }
+  .lb.on { display: flex; }
+  .lb img { max-width: 100%; max-height: 100%; border-radius: 16px; }
+  .lb-close { position: absolute; top: 24px; right: 28px; color: #fff; font-size: 13px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); padding: 6px 12px; border-radius: 999px; cursor: pointer; }
+
+  .caps { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .cap-card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 16px; padding: 20px 22px; }
+  .cap-card h3 { font-size: 13px; font-weight: 600; margin-bottom: 12px; }
+  .cap-card li { font-size: 13px; color: var(--text-2); line-height: 1.75; padding-left: 16px; position: relative; }
+  .cap-card li::before { content: ""; position: absolute; left: 0; top: 10px; width: 5px; height: 5px; border-radius: 50%; background: var(--brand); }
+  .cap-card--now li::before { background: var(--ok); }
+  .cap-card--new li::before { background: var(--pause); }
+
+  .page-head { display: flex; align-items: center; gap: 16px; padding-bottom: 30px; margin-bottom: 56px; border-bottom: 1px solid var(--border); }
+  .ph-mark { width: 48px; height: 48px; flex: none; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; color: var(--brand); }
+  .ph-t { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; color: var(--text-1); }
+  .ph-s { font-size: 13px; color: var(--text-3); margin-top: 2px; }
+  .ph-meta { margin-left: auto; display: flex; gap: 10px; }
+  .ph-tag { font-size: 11px; color: var(--text-2); border: 1px solid var(--border); border-radius: 999px; padding: 5px 11px; font-family: var(--font-mono); }
+</style>
+</head>
+<body>
+  <div class="wrap">
+
+    <header class="page-head">
+      <span class="ph-mark"><svg class="ic ic-28" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.5v5M12 15.5v5M3.5 12h5M15.5 12h5"/><circle cx="12" cy="12" r="2.4"/></svg></span>
+      <span>
+        <span class="ph-t">AutoPass · 悬浮优先 UI 设计系统</span>
+        <span class="ph-s">悬浮态为主，流程相关的操作全部在悬浮层完成；全屏 App 退化为一个启动页</span>
+      </span>
+      <span class="ph-meta">
+        <span class="ph-tag">v2</span>
+        <span class="ph-tag">17 屏</span>
+        <span class="ph-tag">390 × 844 @2x</span>
+      </span>
+    </header>
+
+    <section>
+      <div class="sec-h"><span class="sec-n">00</span><h2>设计原则</h2></div>
+      <p class="lede">
+        <b>悬浮优先</b>：所有流程相关的操作都在悬浮层完成，App 退化为一个启动页。
+        面板宽度不超过屏幕 2/3，形态只有<b>简化条</b>与<b>全功能页</b>两种，其余子视图都是同一块面板的整块替换。
+      </p>
+      <p class="sec-p" style="margin-top:18px">
+        极简、收敛、克制。每屏最多一个品牌色实心元素；悬浮层里的品牌色只留给"当前主操作"。
+        零文字的简化条用一条 3px 竖向进度线替代进度文案；没有任何 emoji 或 Unicode 符号充当图标，图标全部是 24 网格、stroke 1.75、圆头圆角的行内 SVG。
+      </p>
+    </section>
+
+    <section>
+      <div class="sec-h"><span class="sec-n">01</span><h2>色板</h2></div>
+      <p class="sec-p">深浅两套。深色是产品默认（悬浮层玻璃底、准星明黄在深色背景上最清晰），浅色为对照版本，用于系统浅色模式。</p>
+      <div class="pal">
+          <div class="sw">
+            <span class="sw-chip" style="background:#0B0E14"></span>
+            <span class="sw-meta">
+              <span class="sw-n">bg</span>
+              <span class="sw-hex mono">#0B0E14</span>
+              <span class="sw-use">全局背景 / 启动页底色</span>
+            </span>
+          </div>
+          <div class="sw">
+            <span class="sw-chip" style="background:rgba(18,22,31,0.92)"></span>
+            <span class="sw-meta">
+              <span class="sw-n">surface</span>
+              <span class="sw-hex mono">rgba(18,22,31,0.92)</span>
+              <span class="sw-use">悬浮层玻璃底</span>
+            </span>
+          </div>
+          <div class="sw">
+            <span class="sw-chip" style="background:rgba(255,255,255,0.09)"></span>
+            <span class="sw-meta">
+              <span class="sw-n">border</span>
+              <span class="sw-hex mono">rgba(255,255,255,0.09)</span>
+              <span class="sw-use">玻璃层 1px 描边</span>
+            </span>
+          </div>
+          <div class="sw">
+            <span class="sw-chip" style="background:#4C8DFF"></span>
+            <span class="sw-meta">
+              <span class="sw-n">brand</span>
+              <span class="sw-hex mono">#4C8DFF</span>
+              <span class="sw-use">品牌蓝 · 唯一主操作</span>
+            </span>
+          </div>
+          <div class="sw">
+            <span class="sw-chip" style="background:#2FD3A5"></span>
+            <span class="sw-meta">
+              <span class="sw-n">run</span>
+              <span class="sw-hex mono">#2FD3A5</span>
+              <span class="sw-use">运行中 / 滑动步骤</span>
+            </span>
+          </div>
+          <div class="sw">
+            <span class="sw-chip" style="background:#FFB020"></span>
+            <span class="sw-meta">
+              <span class="sw-n">pause</span>
+              <span class="sw-hex mono">#FFB020</span>
+              <span class="sw-use">暂停 / 权限缺失</span>
+            </span>
+          </div>
+          <div class="sw">
+            <span class="sw-chip" style="background:#FF4D5E"></span>
+            <span class="sw-meta">
+              <span class="sw-n">rec</span>
+              <span class="sw-hex mono">#FF4D5E</span>
+              <span class="sw-use">录制中</span>
+            </span>
+          </div>
+          <div class="sw">
+            <span class="sw-chip" style="background:#FF6B76"></span>
+            <span class="sw-meta">
+              <span class="sw-n">danger</span>
+              <span class="sw-hex mono">#FF6B76</span>
+              <span class="sw-use">停止 / 删除</span>
+            </span>
+          </div>
+          <div class="sw">
+            <span class="sw-chip" style="background:#35D07F"></span>
+            <span class="sw-meta">
+              <span class="sw-n">ok</span>
+              <span class="sw-hex mono">#35D07F</span>
+              <span class="sw-use">就绪 / 成功</span>
+            </span>
+          </div>
+          <div class="sw">
+            <span class="sw-chip" style="background:#FFF200"></span>
+            <span class="sw-meta">
+              <span class="sw-n">crosshair</span>
+              <span class="sw-hex mono">#FFF200</span>
+              <span class="sw-use">准星 · 点击位置标记</span>
+            </span>
+          </div>
+          <div class="sw">
+            <span class="sw-chip" style="background:#E8ECF5"></span>
+            <span class="sw-meta">
+              <span class="sw-n">text</span>
+              <span class="sw-hex mono">#E8ECF5</span>
+              <span class="sw-use">主文字</span>
+            </span>
+          </div>
+          <div class="sw">
+            <span class="sw-chip" style="background:#9AA5B8"></span>
+            <span class="sw-meta">
+              <span class="sw-n">text2</span>
+              <span class="sw-hex mono">#9AA5B8</span>
+              <span class="sw-use">次级文字</span>
+            </span>
+          </div>
+          <div class="sw">
+            <span class="sw-chip" style="background:#7C879A"></span>
+            <span class="sw-meta">
+              <span class="sw-n">text3</span>
+              <span class="sw-hex mono">#7C879A</span>
+              <span class="sw-use">三级文字（AA 调亮，见 README）</span>
+            </span>
+          </div></div>
+      <h3 style="font-size:13px;font-weight:600;margin:28px 0 12px;color:var(--text-2)">浅色版</h3>
+      <div class="pal">
+          <div class="sw">
+            <span class="sw-chip" style="background:#F4F6FA"></span>
+            <span class="sw-meta">
+              <span class="sw-n">bg</span>
+              <span class="sw-hex mono">#F4F6FA</span>
+              <span class="sw-use">全局背景</span>
+            </span>
+          </div>
+          <div class="sw">
+            <span class="sw-chip" style="background:rgba(255,255,255,0.94)"></span>
+            <span class="sw-meta">
+              <span class="sw-n">surface</span>
+              <span class="sw-hex mono">rgba(255,255,255,0.94)</span>
+              <span class="sw-use">悬浮层玻璃底</span>
+            </span>
+          </div>
+          <div class="sw">
+            <span class="sw-chip" style="background:rgba(16,22,36,0.10)"></span>
+            <span class="sw-meta">
+              <span class="sw-n">border</span>
+              <span class="sw-hex mono">rgba(16,22,36,0.10)</span>
+              <span class="sw-use">玻璃层 1px 描边</span>
+            </span>
+          </div>
+          <div class="sw">
+            <span class="sw-chip" style="background:#2563EB"></span>
+            <span class="sw-meta">
+              <span class="sw-n">brand</span>
+              <span class="sw-hex mono">#2563EB</span>
+              <span class="sw-use">品牌蓝 · 唯一主操作</span>
+            </span>
+          </div>
+          <div class="sw">
+            <span class="sw-chip" style="background:#0E9E76"></span>
+            <span class="sw-meta">
+              <span class="sw-n">run</span>
+              <span class="sw-hex mono">#0E9E76</span>
+              <span class="sw-use">运行中</span>
+            </span>
+          </div>
+          <div class="sw">
+            <span class="sw-chip" style="background:#B06E00"></span>
+            <span class="sw-meta">
+              <span class="sw-n">pause</span>
+              <span class="sw-hex mono">#B06E00</span>
+              <span class="sw-use">暂停 / 权限缺失</span>
+            </span>
+          </div>
+          <div class="sw">
+            <span class="sw-chip" style="background:#D62B3E"></span>
+            <span class="sw-meta">
+              <span class="sw-n">rec</span>
+              <span class="sw-hex mono">#D62B3E</span>
+              <span class="sw-use">录制中</span>
+            </span>
+          </div>
+          <div class="sw">
+            <span class="sw-chip" style="background:#D93A45"></span>
+            <span class="sw-meta">
+              <span class="sw-n">danger</span>
+              <span class="sw-hex mono">#D93A45</span>
+              <span class="sw-use">停止 / 删除</span>
+            </span>
+          </div>
+          <div class="sw">
+            <span class="sw-chip" style="background:#16994F"></span>
+            <span class="sw-meta">
+              <span class="sw-n">ok</span>
+              <span class="sw-hex mono">#16994F</span>
+              <span class="sw-use">就绪 / 成功</span>
+            </span>
+          </div>
+          <div class="sw">
+            <span class="sw-chip" style="background:#E3C900"></span>
+            <span class="sw-meta">
+              <span class="sw-n">crosshair</span>
+              <span class="sw-hex mono">#E3C900</span>
+              <span class="sw-use">准星 · 点击位置标记</span>
+            </span>
+          </div>
+          <div class="sw">
+            <span class="sw-chip" style="background:#12161F"></span>
+            <span class="sw-meta">
+              <span class="sw-n">text</span>
+              <span class="sw-hex mono">#12161F</span>
+              <span class="sw-use">主文字</span>
+            </span>
+          </div>
+          <div class="sw">
+            <span class="sw-chip" style="background:#5A6577"></span>
+            <span class="sw-meta">
+              <span class="sw-n">text2</span>
+              <span class="sw-hex mono">#5A6577</span>
+              <span class="sw-use">次级文字</span>
+            </span>
+          </div>
+          <div class="sw">
+            <span class="sw-chip" style="background:#6C7586"></span>
+            <span class="sw-meta">
+              <span class="sw-n">text3</span>
+              <span class="sw-hex mono">#6C7586</span>
+              <span class="sw-use">三级文字</span>
+            </span>
+          </div></div>
+      <h3 style="font-size:13px;font-weight:600;margin:28px 0 12px;color:var(--text-2)">步骤类型色（两套一致）</h3>
+      <div class="pal">
+          <div class="sw">
+            <span class="sw-chip" style="background:#4C8DFF"></span>
+            <span class="sw-meta">
+              <span class="sw-n">TAP</span>
+              <span class="sw-hex mono">#4C8DFF</span>
+              <span class="sw-use">点击</span>
+            </span>
+          </div>
+          <div class="sw">
+            <span class="sw-chip" style="background:#A78BFA"></span>
+            <span class="sw-meta">
+              <span class="sw-n">LONG_PRESS</span>
+              <span class="sw-hex mono">#A78BFA</span>
+              <span class="sw-use">长按</span>
+            </span>
+          </div>
+          <div class="sw">
+            <span class="sw-chip" style="background:#2FD3A5"></span>
+            <span class="sw-meta">
+              <span class="sw-n">SWIPE</span>
+              <span class="sw-hex mono">#2FD3A5</span>
+              <span class="sw-use">滑动</span>
+            </span>
+          </div>
+          <div class="sw">
+            <span class="sw-chip" style="background:#8A93A6"></span>
+            <span class="sw-meta">
+              <span class="sw-n">WAIT</span>
+              <span class="sw-hex mono">#8A93A6</span>
+              <span class="sw-use">等待</span>
+            </span>
+          </div>
+          <div class="sw">
+            <span class="sw-chip" style="background:#FFA657"></span>
+            <span class="sw-meta">
+              <span class="sw-n">LAUNCH_APP</span>
+              <span class="sw-hex mono">#FFA657</span>
+              <span class="sw-use">启动应用</span>
+            </span>
+          </div>
+          <div class="sw">
+            <span class="sw-chip" style="background:#38BDF8"></span>
+            <span class="sw-meta">
+              <span class="sw-n">KEY</span>
+              <span class="sw-hex mono">#38BDF8</span>
+              <span class="sw-use">按键</span>
+            </span>
+          </div>
+          <div class="sw">
+            <span class="sw-chip" style="background:#F472B6"></span>
+            <span class="sw-meta">
+              <span class="sw-n">SCREENSHOT</span>
+              <span class="sw-hex mono">#F472B6</span>
+              <span class="sw-use">截图</span>
+            </span>
+          </div></div>
+    </section>
+
+    <section>
+      <div class="sec-h"><span class="sec-n">02</span><h2>字阶</h2></div>
+      <p class="sec-p">悬浮层内最小字号 10px（仅用于底部操作标签），正文 11–13px。全屏启动页才用到 20px 的产品名——它不是界面，是标牌。</p>
+      <table>
+        <thead><tr><th>角色</th><th>字号 / 行高</th><th>字重</th><th>用途</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">fs-product</td><td class="mono">20 / 26</td><td class="mono">600</td><td class="dim">启动页产品名 AutoPass</td></tr>
+          <tr><td class="mono">fs-title</td><td class="mono">15 / 20</td><td class="mono">600</td><td class="dim">全功能页标题（编辑流程 / 运行记录 / 执行参数）</td></tr>
+          <tr><td class="mono">fs-name</td><td class="mono">14 / 18</td><td class="mono">600</td><td class="dim">流程名、编辑器名称行、权限名称</td></tr>
+          <tr><td class="mono">fs-body</td><td class="mono">13 / 18</td><td class="mono">500</td><td class="dim">流程列表首行、步骤类型名、删除确认标题</td></tr>
+          <tr><td class="mono">fs-label</td><td class="mono">12 / 16</td><td class="mono">400</td><td class="dim">面板状态文字、权限提示文案</td></tr>
+          <tr><td class="mono">fs-caption</td><td class="mono">11 / 16</td><td class="mono">400</td><td class="dim">副行元信息、步进器标签、坐标行</td></tr>
+          <tr><td class="mono">fs-micro</td><td class="mono">10 / 12</td><td class="mono">400</td><td class="dim">底部操作标签（下限，不再更小）</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <div class="sec-h"><span class="sec-n">03</span><h2>悬浮层两种形态</h2></div>
+      <p class="sec-p">
+        两种形态共用同一个窗口、同一个位置：<b>左侧边距 8px，垂直居中</b>（对应 <span class="mono">gravity = START or CENTER_VERTICAL; x = dp(8); y = 0</span>）。
+        宽度约束：不超过屏幕 2/3（390dp 屏不超过 260dp），且在满足内容的前提下尽量小。
+      </p>
+      <div class="spec">
+        <div class="spec-card">
+          <h3>简化版 · 零文字胶囊</h3>
+          <div class="spec-sub">默认形态。空闲 / 运行 / 暂停共用一套图标，只有状态色与进度线不同。</div>
+          <dl class="spec-dim">
+            <dt>尺寸</dt><dd>52 × 184（44 按钮 + 左右各 4px 内距）</dd>
+            <dt>圆角</dt><dd>26</dd>
+            <dt>位置</dt><dd>left 8px，垂直居中</dd>
+            <dt>背景</dt><dd>rgba(18,22,31,0.92) + 1px rgba(255,255,255,0.09) + backdrop blur</dd>
+            <dt>按钮</dt><dd>执行（播放三角）/ 停止（实心方块）/ 准星（眼睛）/ 全页面（四角展开），各 44 × 44</dd>
+            <dt>进度</dt><dd>左内缘 3px 竖向进度线，按 stepIndex / totalSteps 填充；空闲透明</dd>
+          </dl>
+          <div class="spec-art">
+            <figure><div class="mini-phone"><div class="wallpaper"></div><div class="mini-fbar"></div></div><figcaption>52 × 184</figcaption></figure>
+            <figure><div class="mini-phone" style="width:150px;height:255px"><div class="wallpaper"></div><div class="mini-panel"><i class="brand"></i><i></i><i></i><i></i></div></div><figcaption>236 宽</figcaption></figure>
+          </div>
+        </div>
+        <div class="spec-card">
+          <h3>全功能页 · 单列面板</h3>
+          <div class="spec-sub">点「全页面」按钮进入。列表 / 运行 / 编辑 / 历史 / 删除 / 参数都是同一块面板的整块替换，不叠加浮层。</div>
+          <dl class="spec-dim">
+            <dt>宽度</dt><dd>236（≤ 390 × 2/3 = 260，取更小值）</dd>
+            <dt>圆角</dt><dd>20</dd>
+            <dt>位置</dt><dd>left 8px，垂直居中</dd>
+            <dt>最大高度</dt><dd>≤ 屏高 60%</dd>
+            <dt>顶部行</dt><dd>状态点 + 状态文字 + 3 个 28px 图标按钮（历史 / 参数 / 收起）</dd>
+            <dt>底部行</dt><dd>新建 / 录制 / 导入 / 导出，各 32px 图标 + 10px 标签</dd>
+            <dt>子视图</dt><dd>编辑、步骤参数、运行记录、删除确认、执行参数</dd>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="sec-h"><span class="sec-n">04</span><h2>组件清单</h2></div>
+      <p class="sec-p">全部为纯样式组件，无 JS 依赖。图标统一 24 网格、stroke 1.75、圆头圆角、currentColor 取色。</p>
+      <div class="comps">
+        <div class="comp">
+          <h4>胶囊 · 玻璃底</h4>
+          <div class="comp-d">悬浮层通用容器：半透明深色 + 1px 描边 + backdrop-filter blur(18px)。</div>
+          <div class="comp-demo"><span class="panel" style="position:static;transform:none;width:150px"><div class="panel-top"><span class="dot dot--ok"></span><span class="panel-status">就绪</span></div></span></div>
+        </div>
+        <div class="comp">
+          <h4>图标按钮</h4>
+          <div class="comp-d">24 / 28 / 44 三档。品牌蓝=主操作，红=危险，灰=中性或禁用。</div>
+          <div class="comp-demo">
+            <span class="fbtn fbtn--primary"><svg class="ic ic--fill ic-24" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="6 3 20 12 6 21 6 3"/></svg></span>
+            <span class="fbtn fbtn--danger"><svg class="ic ic-22" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg></span>
+            <span class="fbtn fbtn--ghost"><svg class="ic ic-22" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span>
+            <span class="fbtn fbtn--off"><svg class="ic ic--fill ic-22" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="5" width="14" height="14" rx="2"/></svg></span>
+          </div>
+        </div>
+        <div class="comp">
+          <h4>步进器</h4>
+          <div class="comp-d">悬浮层没有输入法焦点，所有数值用减号 / 加号步进；需要精确输入时回前台 Activity 弹原生框。</div>
+          <div class="comp-demo"><span class="stepper"><span class="stepper-lb">默认间隔</span><span class="stepper-ctl"><span class="fbtn fbtn--ghost fbtn--sm"><svg class="ic ic-14" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/></svg></span><span class="stepper-val mono">500</span><span class="fbtn fbtn--ghost fbtn--sm"><svg class="ic ic-14" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span></span></span></div>
+        </div>
+        <div class="comp">
+          <h4>分段胶囊</h4>
+          <div class="comp-d">选中项用品牌色文字 + 品牌色描边 + 淡品牌底，不做实心块，保证每屏只有一个品牌色实心元素。</div>
+          <div class="comp-demo"><span class="seg"><span class="seg-i">单次</span><span class="seg-i seg-i--on">N 次</span><span class="seg-i">循环</span></span></div>
+        </div>
+        <div class="comp">
+          <h4>开关行</h4>
+          <div class="comp-d">运行时显示点击位置 = settings.showStepMarker，与简化条上的准星按钮同一数据源。</div>
+          <div class="comp-demo"><span class="swrow"><span class="swrow-lb">显示点击位置</span><span class="switch switch--on"><i></i></span></span></div>
+        </div>
+        <div class="comp">
+          <h4>状态点</h4>
+          <div class="comp-d">8px 圆点：就绪绿 / 运行中绿（脉动）/ 暂停琥珀 / 录制红 / 失败红。</div>
+          <div class="comp-demo"><span class="dot dot--ok"></span><span class="dot dot--run dot--pulse"></span><span class="dot dot--warn"></span><span class="dot dot--fail"></span><span class="dot dot--stop"></span></div>
+        </div>
+        <div class="comp">
+          <h4>流程行</h4>
+          <div class="comp-d">两行：13px 流程名 + 播放三角（运行）/ 三点竖排（更多）；11px 灰元信息。点「更多」原地展开一排 24px 图标。</div>
+          <div class="comp-demo" style="display:block;width:220px"><div class="frow"><div class="frow-l1"><span class="frow-name">订单确认</span><span class="frow-acts"><span class="fbtn fbtn--run"><svg class="ic ic-16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="6 3 20 12 6 21 6 3"/></svg></span><span class="fbtn fbtn--ghost"><svg class="ic ic-18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg></span></span></div><div class="frow-l2">12 步 · 循环 · 上次 10:24</div></div></div>
+        </div>
+        <div class="comp">
+          <h4>准星标记</h4>
+          <div class="comp-d">56px 明黄实心圆盘 + 黑十字。运行时标出当前点击坐标，暂停中可拖动改坐标。</div>
+          <div class="comp-demo"><span class="cross" style="position:relative;left:auto;top:auto;display:inline-block"><span class="cross-disc"></span><span class="cross-h cross-h--h"></span><span class="cross-h cross-h--v"></span></span></div>
+        </div>
+        <div class="comp">
+          <h4>录制条</h4>
+          <div class="comp-d">48 × 100 胶囊。脉动红点 + 步数徽标 + 蓝色完成键。零文字。</div>
+          <div class="comp-demo"><span class="rbar" style="position:relative;left:auto;top:auto;transform:none;display:inline-flex"><span class="rbar-dot"><i class="rbar-pulse"></i><i class="rbar-badge">7</i></span><span class="rbar-done"><svg class="ic ic-22" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg></span></span></div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="sec-h"><span class="sec-n">05</span><h2>全部界面</h2></div>
+      <p class="sec-p">17 屏。点击缩略图放大查看。</p>
+      <div class="thumbs">
+        <figure class="thumb" data-src="screens/01-floating-bar-idle.png">
+          <img src="screens/01-floating-bar-idle.png" alt="简化版 · 空闲" loading="lazy">
+          <figcaption>简化版 · 空闲<span>01-floating-bar-idle.png</span></figcaption>
+        </figure>
+        <figure class="thumb" data-src="screens/02-floating-bar-running.png">
+          <img src="screens/02-floating-bar-running.png" alt="简化版 · 运行中" loading="lazy">
+          <figcaption>简化版 · 运行中<span>02-floating-bar-running.png</span></figcaption>
+        </figure>
+        <figure class="thumb" data-src="screens/03-floating-bar-paused.png">
+          <img src="screens/03-floating-bar-paused.png" alt="简化版 · 暂停中" loading="lazy">
+          <figcaption>简化版 · 暂停中<span>03-floating-bar-paused.png</span></figcaption>
+        </figure>
+        <figure class="thumb" data-src="screens/04-panel-list.png">
+          <img src="screens/04-panel-list.png" alt="全功能页 · 列表" loading="lazy">
+          <figcaption>全功能页 · 列表<span>04-panel-list.png</span></figcaption>
+        </figure>
+        <figure class="thumb" data-src="screens/05-panel-running.png">
+          <img src="screens/05-panel-running.png" alt="全功能页 · 运行中" loading="lazy">
+          <figcaption>全功能页 · 运行中<span>05-panel-running.png</span></figcaption>
+        </figure>
+        <figure class="thumb" data-src="screens/06-panel-row-menu.png">
+          <img src="screens/06-panel-row-menu.png" alt="全功能页 · 流程行展开菜单" loading="lazy">
+          <figcaption>全功能页 · 流程行展开菜单<span>06-panel-row-menu.png</span></figcaption>
+        </figure>
+        <figure class="thumb" data-src="screens/07-panel-editor.png">
+          <img src="screens/07-panel-editor.png" alt="全功能页 · 编辑流程" loading="lazy">
+          <figcaption>全功能页 · 编辑流程<span>07-panel-editor.png</span></figcaption>
+        </figure>
+        <figure class="thumb" data-src="screens/08-panel-step.png">
+          <img src="screens/08-panel-step.png" alt="全功能页 · 步骤参数行内展开" loading="lazy">
+          <figcaption>全功能页 · 步骤参数行内展开<span>08-panel-step.png</span></figcaption>
+        </figure>
+        <figure class="thumb" data-src="screens/09-panel-history.png">
+          <img src="screens/09-panel-history.png" alt="全功能页 · 运行记录" loading="lazy">
+          <figcaption>全功能页 · 运行记录<span>09-panel-history.png</span></figcaption>
+        </figure>
+        <figure class="thumb" data-src="screens/10-panel-delete.png">
+          <img src="screens/10-panel-delete.png" alt="全功能页 · 删除确认" loading="lazy">
+          <figcaption>全功能页 · 删除确认<span>10-panel-delete.png</span></figcaption>
+        </figure>
+        <figure class="thumb" data-src="screens/11-panel-permission.png">
+          <img src="screens/11-panel-permission.png" alt="全功能页 · 权限缺失" loading="lazy">
+          <figcaption>全功能页 · 权限缺失<span>11-panel-permission.png</span></figcaption>
+        </figure>
+        <figure class="thumb" data-src="screens/12-panel-settings.png">
+          <img src="screens/12-panel-settings.png" alt="全功能页 · 执行参数" loading="lazy">
+          <figcaption>全功能页 · 执行参数<span>12-panel-settings.png</span></figcaption>
+        </figure>
+        <figure class="thumb" data-src="screens/13-crosshair.png">
+          <img src="screens/13-crosshair.png" alt="准星取点" loading="lazy">
+          <figcaption>准星取点<span>13-crosshair.png</span></figcaption>
+        </figure>
+        <figure class="thumb" data-src="screens/14-record.png">
+          <img src="screens/14-record.png" alt="录制条" loading="lazy">
+          <figcaption>录制条<span>14-record.png</span></figcaption>
+        </figure>
+        <figure class="thumb" data-src="screens/15-launcher.png">
+          <img src="screens/15-launcher.png" alt="全屏极简启动页" loading="lazy">
+          <figcaption>全屏极简启动页<span>15-launcher.png</span></figcaption>
+        </figure>
+        <figure class="thumb" data-src="screens/01-floating-bar-idle-light.png">
+          <img src="screens/01-floating-bar-idle-light.png" alt="简化版 · 空闲（浅色）" loading="lazy">
+          <figcaption>简化版 · 空闲（浅色）<span>01-floating-bar-idle-light.png</span></figcaption>
+        </figure>
+        <figure class="thumb" data-src="screens/04-panel-list-light.png">
+          <img src="screens/04-panel-list-light.png" alt="全功能页 · 列表（浅色）" loading="lazy">
+          <figcaption>全功能页 · 列表（浅色）<span>04-panel-list-light.png</span></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section>
+      <div class="sec-h"><span class="sec-n">06</span><h2>能力边界</h2></div>
+      <p class="sec-p">哪些是现有代码已经支持的，哪些需要新增代码。详细的逐文件对照与 P0–P6 落地顺序见 <span class="mono">docs/ui-redesign/README.md</span>。</p>
+      <div class="caps">
+        <div class="cap-card cap-card--now">
+          <h3>现有代码已支持</h3>
+          <ul>
+            <li>悬浮窗 <span class="mono">Gravity.START or CENTER_VERTICAL; x = dp(8)</span> —— 左侧 + 垂直居中已是现状</li>
+            <li>整块替换式状态机（录制 / 删除 / 历史 / 编辑 / 简化条 / 全功能页）</li>
+            <li>准星取点 4 模式（点击 / 长按 / 起点 / 终点）+ 方向键 1% 微调</li>
+            <li>执行位置标记 <span class="mono">settings.showStepMarker</span> 单一开关</li>
+            <li>暂停中拖动标记回写步骤坐标</li>
+            <li>删除确认已是整块替换布局（不是 AlertDialog）</li>
+            <li>运行记录：逐步骤结果 + 耗时</li>
+            <li>外部触发 <span class="mono">adb shell am start --es autopass_run_flow &lt;id&gt;</span></li>
+          </ul>
+        </div>
+        <div class="cap-card cap-card--new">
+          <h3>需要新增 / 改动</h3>
+          <ul>
+            <li><b>P0</b> <span class="mono">panelWidth()</span> 改成 ≤ 2/3 屏且尽量小（现为 min(屏宽-24dp, 340dp)）</li>
+            <li><b>P0</b> <span class="mono">refresh()</span> 可见性条件：允许 App 前台也显示悬浮面板</li>
+            <li><b>P0</b> 关闭 Android 12+ 动态取色，否则品牌蓝会被系统壁纸覆盖</li>
+            <li><b>P0</b> <span class="mono">themes.xml</span> 改深色 <span class="mono">windowBackground</span>（现为 Light + 纯白）</li>
+            <li><b>P1</b> 简化版重做为 4 按钮零文字胶囊 + 3px 竖向进度线</li>
+            <li><b>P2</b> 全功能页重做为 236 宽单列面板</li>
+            <li><b>P3</b> 新增子视图：流程行原地展开、步骤参数、执行参数</li>
+            <li><b>P4</b> 准星面板重做为左下角 200px 浮层（去掉"显示/隐藏"文字按钮）</li>
+            <li><b>P5</b> 录制条重做为 48 宽脉动胶囊</li>
+            <li><b>P6</b> 全屏 App 退化为极简启动页，清理旧屏幕</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <div class="lb" id="lb">
+    <button class="lb-close" type="button">关闭</button>
+    <img id="lb-img" alt="">
+  </div>
+
+  <script>
+    (function () {
+      var lb = document.getElementById('lb');
+      var img = document.getElementById('lb-img');
+      document.querySelectorAll('.thumb').forEach(function (f) {
+        f.addEventListener('click', function () {
+          img.src = f.getAttribute('data-src');
+          lb.classList.add('on');
+        });
+      });
+      lb.addEventListener('click', function (e) {
+        if (e.target === lb || e.target.classList.contains('lb-close')) lb.classList.remove('on');
+      });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') lb.classList.remove('on');
+      });
+    })();
+  </script>
+</body>
+</html>
