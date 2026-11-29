@@ -27,13 +27,16 @@ import com.autopass.app.service.A11yService
 import com.autopass.app.service.RunProgress
 import com.autopass.app.service.RunState
 import com.autopass.app.service.ServiceStatus
-import com.autopass.app.ui.AutoPassTheme
 import com.autopass.app.ui.DeleteConfirm
+import com.autopass.app.ui.FloatingBarState
 import com.autopass.app.ui.FloatingRecordBar
 import com.autopass.app.ui.FloatingRunBar
 import com.autopass.app.ui.ManagerEditor
+import com.autopass.app.ui.ManagerPermissions
 import com.autopass.app.ui.ManagerRuns
 import com.autopass.app.ui.ManagerScreen
+import com.autopass.app.ui.ManagerSettings
+import com.autopass.app.ui.theme.AutoPassTheme
 import com.autopass.app.util.Permissions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,7 +49,7 @@ import java.util.UUID
  * 悬浮管理器：App 退到后台后，由这一个悬浮窗口接管。
  *
  * 两态设计（用户约定）：
- * - 脚本运行中 → 简化版悬浮条：运行 ▶ / 停止 ⏹ / 指针显隐 👁 / 切换到全功能面板 ⤢
+ * - 脚本运行中 → 简化版悬浮条：运行 / 停止 / 标记显隐 / 切换到全功能面板
  * - 脚本未运行 → 全功能悬浮面板：列表 / 新建 / 编辑 / 删除 / 复制 / 收藏 / 运行历史 / 导入导出
  * - 录制中 → 录制条：已录步数 / 准星取点 / 完成录制
  *
@@ -75,6 +78,9 @@ class FloatingManager(
     private var view: ComposeView? = null
     private var params: WindowManager.LayoutParams? = null
 
+    /** 穿透触摸监听（OverlayHub 同步回调，必须在主线程） */
+    private var passThroughListener: ((Boolean) -> Unit)? = null
+
     // Compose 状态
     private var flows by mutableStateOf<List<Flow>>(emptyList())
     private var runs by mutableStateOf<List<RunRecord>>(emptyList())
@@ -90,13 +96,17 @@ class FloatingManager(
     private var deleting by mutableStateOf<Flow?>(null)
     private var showRuns by mutableStateOf(false)
 
+    /** 全功能页里的子面板：权限中心 / 设置 */
+    private var showPermissions by mutableStateOf(false)
+    private var showSettings by mutableStateOf(false)
+
     /** 运行简化条的指针显隐状态（镜像 settings.showStepMarker） */
     private var pointerOn by mutableStateOf(true)
 
     /** 用户手动切到全功能面板（默认简化条；运行结束自动回到简化条） */
     private var showFullPanel by mutableStateOf(false)
 
-    /** 悬浮窗被关闭：用户 ✕，或 App 正在前台。由 refresh() 统一裁决可见性 */
+    /** 悬浮窗被关闭：用户关闭，或 App 正在前台。由 refresh() 统一裁决可见性 */
     private var dismissed by mutableStateOf(true)
 
     /** 简化条上 ▶ 要运行的流程（最近一次运行/点过的流程） */
@@ -105,12 +115,8 @@ class FloatingManager(
     /** flows 首次加载是否已完成（初始加载上次流程 / 自动建流程只做一次） */
     private var flowsInited = false
 
-    /** A11yService 的瞬时消息（错误提示等）：悬浮条上显示 2.5s 后自动清除 */
+    /** A11yService 的瞬时消息（错误提示等）：显示在全功能页的状态行里 */
     private var msg by mutableStateOf<String?>(null)
-
-    /** 悬浮条本地的瞬时反馈（如 👁 开关状态提示），显示 1.8s 后自动清除 */
-    private var barMsg by mutableStateOf<String?>(null)
-    private var barMsgJob: kotlinx.coroutines.Job? = null
 
     init {
         pointerOn = settings.showStepMarker
@@ -123,13 +129,37 @@ class FloatingManager(
             }
         }
         scope.launch { A11yService.runState.collect { s ->
+            val prev = runState
             runState = s
-            // 运行结束回简化条；但如果是「进编辑页自动停止」导致的 IDLE，用户还在编辑页，保留面板
-            if (s == RunState.IDLE && editingId == null) showFullPanel = false
+            // 运行结束回简化条；但如果用户正在某个子页面里（编辑/历史/设置/权限），
+            // 保留当前面板，别把人踢出去。
+            if (s == RunState.IDLE && editingId == null &&
+                !showRuns && !showSettings && !showPermissions
+            ) {
+                showFullPanel = false
+            }
+            // 刚开始运行：把全功能页收成窄条。
+            // ① 设计稿里运行态的控制面就是窄条（screen 02）；
+            // ② 悬浮面板会挡住自动点击 —— 无障碍注入的是屏幕绝对坐标，
+            //    最上层可触摸窗口是悬浮面板，全功能页 236dp 宽时目标 App 收不到点击，
+            //    窄条只有 52dp，遮挡面积最小。
+            if (s == RunState.RUNNING && prev != RunState.RUNNING &&
+                editingId == null &&
+                !showRuns && !showSettings && !showPermissions
+            ) {
+                showFullPanel = false
+            }
             refresh()
         } }
         scope.launch { A11yService.progress.collect { progress = it } }
         scope.launch { A11yService.recordedSteps.collect { recordedCount = it.size } }
+
+        // 手势注入期间让悬浮窗穿透触摸：
+        // 注入的是屏幕绝对坐标，最上层可触摸窗口是悬浮面板，
+        // 不穿透的话自动点击会打在面板自己身上（点中面板按钮 / 把下层 App 拉回前台）。
+        // 监听器是同步调用的，必须在主线程上注册和触发（updateViewLayout 只能在主线程调）。
+        passThroughListener = { on -> applyPassThrough(on) }
+        OverlayHub.addPassThroughListener(passThroughListener!!)
 
         // 运行流程身份同步：不管运行是从悬浮层还是主界面发起，悬浮条都跟随真实的运行流程
         // （显示流程名、暂停时拖准星写回坐标的目标流程）。停止后保留最后一次运行的流程。
@@ -200,13 +230,15 @@ class FloatingManager(
 
         // 录制状态 → 切录制条；录制结束 → 把录到的步骤并入当前正在编辑的流程。
         // 消费互斥（takeRecordedSteps 是原子取走）：
-        // - App 在前台 → 留给主界面（录制多半是从全屏编辑器发起的，步骤该进编辑器）
-        // - App 在后台 → 悬浮层消费（此时主界面不消费，不会两边都拿一份）
+        // 新设计里 App 是极简启动页、没有编辑器，所以录制结果一律由悬浮层消费。
         scope.launch {
             var wasRecording = false
             A11yService.isRecording.collect { rec ->
                 recording = rec
-                if (wasRecording && !rec && view != null && !MainActivity.isForeground) {
+                if (wasRecording && !rec) {
+                    // 注意：不能拿 view != null 当前提。回前台弹原生输入框时窗口会被摘掉，
+                    // 录制正好在这段空窗结束的话，录到的步骤就永远取不回来了。
+                    // addSteps 只依赖 store 和 editingId，不需要窗口。
                     val steps = A11yService.takeRecordedSteps()
                     if (steps.isNotEmpty()) addSteps(steps, "录制流程")
                 }
@@ -237,21 +269,23 @@ class FloatingManager(
         editingId = null
         deleting = null
         showRuns = false
+        showPermissions = false
+        showSettings = false
         showFullPanel = false
     }
 
     /**
      * 可见性总规则：
-     * - 运行 / 录制中 → 只要没被用户关掉就显示（App 前台也显示，方便随时暂停/停止）
-     * - 空闲 → App 退到后台才显示（默认简化条，加载上次执行的流程；全功能面板需手动切换）
+     *  - App 在后台 → 显示（悬浮层是主界面）
+     *  - App 在前台 → 隐藏。启动页是极简的，悬浮面板压在它上面会让玻璃底
+     *    透出启动页的文字，看着很脏。启动页上的「显示悬浮面板」按钮走
+     *    moveTaskToBack，退到后台后悬浮层自然接管。
+     *  - 例外：正在运行（RUNNING / PAUSED）时必须留着 —— 那是用户唯一的
+     *    暂停/停止入口，藏起来就没法中断任务了。
      */
     private fun refresh() {
         val running = runState == RunState.RUNNING || runState == RunState.PAUSED
-        val want = when {
-            recording -> !dismissed
-            running -> !dismissed
-            else -> !dismissed && !MainActivity.isForeground
-        }
+        val want = !dismissed && (!MainActivity.isForeground || running)
         if (want) {
             // 窗口类型变化（无障碍服务上线/下线）时，先拆掉旧窗口再重建
             if (view != null && attachedType != desiredType()) detach()
@@ -278,7 +312,16 @@ class FloatingManager(
     // ------------------------------------------------------------------
 
     private fun attach() {
-        if (view != null) return
+        val existing = view
+        if (existing != null) {
+            if (existing.isAttachedToWindow) return
+            // 无障碍服务重启时，系统会把 TYPE_ACCESSIBILITY_OVERLAY 窗口直接收走，
+            // 但我们手里的 view 引用还在 —— 若只判断 view != null 就 return，
+            // 悬浮面板会永远消失再也回不来。这里把失效引用清掉重新挂。
+            view = null
+            params = null
+            attachedType = 0
+        }
         val a11y = A11yService.instance
         // TYPE_ACCESSIBILITY_OVERLAY 不需要悬浮窗权限；普通 overlay 才需要
         if (a11y == null && !Settings.canDrawOverlays(context)) return
@@ -311,10 +354,45 @@ class FloatingManager(
                             }
                         )
 
+                        showPermissions -> ManagerPermissions(
+                            serviceOn = serviceOn,
+                            overlayOk = Settings.canDrawOverlays(context) || serviceOn,
+                            notificationOk = Permissions.isNotificationEnabled(context),
+                            batteryOk = Permissions.isBatteryOptimizationIgnored(context),
+                            restrictedOk = Permissions.isRestrictedSettingAllowed(context),
+                            onOpenAccessibility = { Permissions.openAccessibilitySettings(context) },
+                            onOpenOverlay = { Permissions.openOverlaySettings(context) },
+                            onOpenNotification = { Permissions.openNotificationSettings(context) },
+                            onOpenBattery = { Permissions.openBatteryOptimizationSettings(context) },
+                            onOpenRestricted = { Permissions.openAppDetails(context) },
+                            onBack = { showPermissions = false }
+                        )
+
+                        showSettings -> ManagerSettings(
+                            defaultIntervalMs = settings.defaultIntervalMs,
+                            defaultJitterMs = settings.defaultJitterMs,
+                            gestureGapMs = settings.gestureGapMs,
+                            keepScreenOn = settings.keepScreenOn,
+                            notifyOnFinish = settings.notifyOnFinish,
+                            showStepMarker = settings.showStepMarker,
+                            onDefaultInterval = { settings.defaultIntervalMs = it },
+                            onDefaultJitter = { settings.defaultJitterMs = it },
+                            onGestureGap = { settings.gestureGapMs = it },
+                            onKeepScreenOn = { settings.keepScreenOn = it },
+                            onNotifyOnFinish = { settings.notifyOnFinish = it },
+                            onShowStepMarker = { settings.showStepMarker = it },
+                            onExport = { requestFileAction(MainActivity.EXTRA_EXPORT) },
+                            onImport = { requestFileAction(MainActivity.EXTRA_IMPORT) },
+                            onClearRuns = { store.clearRuns() },
+                            onOpenPermissions = { showPermissions = true },
+                            onBack = { showSettings = false }
+                        )
+
                         showRuns -> ManagerRuns(
                             runs = runs,
                             onBack = { showRuns = false },
-                            onClear = { store.clearRuns() }
+                            onClear = { store.clearRuns() },
+                            flows = flows
                         )
 
                         editingFlow != null -> ManagerEditor(
@@ -322,11 +400,9 @@ class FloatingManager(
                             onSave = { f ->
                                 store.upsertFlow(f)
                                 editingId = null
-                                setFocusable(false)
                             },
                             onCancel = {
                                 editingId = null
-                                setFocusable(false)
                             },
                             onChange = { f -> store.upsertFlow(f) },
                             onRename = { f -> requestRename(f) },
@@ -338,26 +414,23 @@ class FloatingManager(
                             onRecord = { toggleRecord() }
                         )
 
-                        // 默认简化条（空闲也显示：加载上次执行的流程，暂停待运行）。
-                        // 运行中流程名直接取 progress 里的（谁发起都同步），空闲才用本地选中状态。
+                        // 默认简化条：窄胶囊，零文字，只有 4 个图标按钮。
+                        // 状态三态：IDLE(蓝 ▶) / RUNNING(蓝 ⏸) / PAUSED(琥珀 ▶)，
+                        // 琥珀 = 进度被冻住，和空闲态区分开。
                         !showFullPanel -> FloatingRunBar(
-                            flowName = if (running) (progress?.flowName?.takeIf { it.isNotBlank() } ?: currentFlowName())
-                                       else currentFlowName(),
-                            paused = runState == RunState.PAUSED,
-                            active = running,
+                            state = when (runState) {
+                                RunState.RUNNING -> FloatingBarState.RUNNING
+                                RunState.PAUSED -> FloatingBarState.PAUSED
+                                RunState.IDLE -> FloatingBarState.IDLE
+                            },
+                            progress = progressFraction(),
                             pointerOn = pointerOn,
-                            progressLine = runProgressLine(),
-                            message = barMsg ?: msg,
-                            onPauseToggle = {
+                            onRunOrPause = {
                                 if (running) A11yService.instance?.togglePause()
                                 else runCurrentFromBar()
                             },
                             onStop = {
-                                if (runState == RunState.IDLE) {
-                                    A11yService.message.value = "当前没有正在运行的流程"
-                                } else {
-                                    A11yService.instance?.stopRun()
-                                }
+                                if (runState != RunState.IDLE) A11yService.instance?.stopRun()
                             },
                             onTogglePointer = { togglePointer() },
                             onSwitchFull = {
@@ -375,13 +448,14 @@ class FloatingManager(
                             runActive = running,
                             runPaused = runState == RunState.PAUSED,
                             runFlowName = if (running) (progress?.flowName?.takeIf { it.isNotBlank() } ?: currentFlowName()) else null,
+                            runFlowId = if (running) currentFlowId else null,
+                            runProgressText = if (running) runProgressText() else null,
                             onPauseToggle = { A11yService.instance?.togglePause() },
                             onStopRun = { A11yService.instance?.stopRun() },
                             onRun = { f -> runFlow(f) },
                             onEdit = { f ->
                                 editingId = f.id
                                 showFullPanel = true
-                                setFocusable(true)
                             },
                             onDelete = { f -> deleting = f },
                             onDuplicate = { f -> store.duplicateFlow(f.id) },
@@ -404,10 +478,10 @@ class FloatingManager(
                                 store.upsertFlow(f)
                                 editingId = f.id
                                 showFullPanel = true
-                                setFocusable(true)
                             },
                             onRecord = { toggleRecord() },
                             onOpenRuns = { showRuns = true },
+                            onOpenSettings = { showSettings = true },
                             onExport = { requestFileAction(MainActivity.EXTRA_EXPORT) },
                             onImport = { requestFileAction(MainActivity.EXTRA_IMPORT) },
                             onOpenFull = { openFullApp() },
@@ -417,7 +491,8 @@ class FloatingManager(
                                 showFullPanel = false
                                 syncWidth()
                             },
-                            onDrag = ::dragWindow
+                            onDrag = ::dragWindow,
+                            message = msg
                         )
                     }
                 }
@@ -433,6 +508,12 @@ class FloatingManager(
             panelWidth(),
             WindowManager.LayoutParams.WRAP_CONTENT,
             type,
+            // FLAG_NOT_FOCUSABLE 是**恒定**的，不在编辑态切换。
+            // 1) 焦点切换要在手势的 ACTION_UP 派发途中 updateViewLayout，系统会把同一个手势
+            //    重新派发给新内容 —— 实测点「编辑」会顺带点中编辑器里的「准星取点」；
+            // 2) 悬浮层本来就不需要输入法焦点（重命名和精确数值都回前台 Activity 弹原生框，
+            //    面板里只有步进器 / 分段控件 / 开关）；
+            // 3) 窗口可获得焦点还会把下层 App 的输入法焦点抢走。
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
@@ -442,6 +523,10 @@ class FloatingManager(
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
             x = dp(8)
             y = 0
+            // 窗口重建时也要继承当前的穿透状态（可能正好在手势注入间隙重建）
+            if (OverlayHub.isPassThrough) {
+                flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            }
         }
 
         runCatching { wm.addView(compose, p) }.onSuccess {
@@ -467,12 +552,38 @@ class FloatingManager(
         runCatching { wm.updateViewLayout(v, p) }
     }
 
+    /**
+     * 切换悬浮窗的「穿透触摸」。
+     *
+     * 开启时加 FLAG_NOT_TOUCHABLE：这块区域的触摸直接落到下层 App，
+     * 自动点击不会被悬浮面板截走。
+     * 必须在手势注入**之前**打开、注入完成**之后**关闭 ——
+     * 手势派发途中改窗口标志会让系统把同一个手势重新派发（见 attach() 里的说明）。
+     */
+    private fun applyPassThrough(on: Boolean) {
+        val v = view ?: return
+        val p = params ?: return
+        val newFlags = if (on) {
+            p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        } else {
+            p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        }
+        if (newFlags == p.flags) return
+        p.flags = newFlags
+        runCatching { wm.updateViewLayout(v, p) }
+    }
+
     /** 简化条 / 录制条比全功能面板窄，模式变化时同步窗口宽度 */
     private fun syncWidth() {
         val v = view ?: return
         val p = params ?: return
-        // 简化条（默认，空闲/运行都显示）、录制条 → 窄条；仅手动切到全功能面板时才用面板宽度
-        val compact = recording || !showFullPanel
+        // 简化条（默认，空闲/运行都显示）、录制条 → 窄条；
+        // 列表 / 编辑 / 历史 / 权限 / 设置 / 删除确认都是整块面板 → 面板宽度。
+        // 判定必须与 setContent 的 when 分支同源，否则子面板会被压成 WRAP_CONTENT 窄条。
+        val compact = recording || (
+            !showFullPanel && !showRuns && !showSettings &&
+                !showPermissions && editingId == null && deleting == null
+            )
         // 紧凑条竖排：宽度自适应内容，最大化省横向屏幕空间
         val w = if (compact) WindowManager.LayoutParams.WRAP_CONTENT else panelWidth()
         if (p.width != w) {
@@ -481,22 +592,14 @@ class FloatingManager(
         }
     }
 
-    private fun setFocusable(value: Boolean) {
-        val v = view ?: return
-        val p = params ?: return
-        val flags = if (value) {
-            p.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
-        } else {
-            p.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-        }
-        if (flags == p.flags) return
-        p.flags = flags
-        runCatching { wm.updateViewLayout(v, p) }
-    }
-
+    /**
+     * 全功能面板宽度：**不超过屏幕的 2/3**，并且尽量小巧。
+     * 上限 236dp（设计稿实测值），在 390dp 宽的屏上占 60.5%。
+     */
     private fun panelWidth(): Int {
         val screenW = context.resources.displayMetrics.widthPixels
-        return minOf(screenW - dp(24), dp(340)).coerceAtLeast(dp(200))
+        val twoThirds = screenW * 2 / 3
+        return minOf(twoThirds, dp(236)).coerceAtLeast(dp(160))
     }
 
     private fun dp(v: Int): Int = (v * context.resources.displayMetrics.density).toInt()
@@ -567,29 +670,32 @@ class FloatingManager(
         A11yService.instance?.updateRunningStep(idx, updated)
     }
 
-    private fun runProgressLine(): String? {
+    /** 简化条左侧进度线的填充比例（0f..1f） */
+    private fun progressFraction(): Float {
+        val p = progress ?: return 0f
+        if (p.totalSteps <= 0) return 0f
+        return (p.stepIndex.toFloat() / p.totalSteps).coerceIn(0f, 1f)
+    }
+
+    /** 全功能页运行中的进度行（设计稿 05：「3/12 步 · 8s」） */
+    private fun runProgressText(): String? {
         val p = progress ?: return null
-        val secs = p.elapsedMs / 1000
-        val loop = if (p.loopTotal > 0) " · ${p.loopIndex}/${p.loopTotal} 轮" else ""
-        return "${p.stepIndex}/${p.totalSteps} 步 · ${secs}s$loop"
+        if (p.totalSteps <= 0) return null
+        val sec = (p.elapsedMs / 1000).coerceAtLeast(0)
+        return "${p.stepIndex}/${p.totalSteps} 步 · ${sec}s"
     }
 
     /**
-     * 简化条 👁：切换「运行时显示点击位置」。
+     * 简化条上的「标记显隐」开关：切换「运行时显示点击位置」。
      * 只写单一数据源 settings.showStepMarker：
-     * - pointerOn 镜像由 showStepMarkerFlow 收集器同步（悬浮条/主界面两处图标永远一致）
-     * - 屏幕上标记的实时显隐 / 恢复由 A11yService 统一处理（和主界面设置开关走同一条路）
-     * - 任何时刻按下都有可见反馈：运行/暂停中屏幕标记立即显/隐；
-     *   空闲时屏幕上没有标记，所以在悬浮条上弹一条状态提示，避免「点了没反应」的错觉
+     * - pointerOn 镜像由 showStepMarkerFlow 收集器同步（简化条图标与设置面板开关永远一致）
+     * - 屏幕上标记的实时显隐 / 恢复由 A11yService 统一处理（和设置面板的开关走同一条路）
+     *
+     * 简化条是零文字的，按下后没有文案提示；
+     * 反馈靠图标自身（明黄实心眼 = 开，灰眼 = 关）。
      */
     private fun togglePointer() {
         settings.showStepMarker = !settings.showStepMarker
-        barMsg = if (settings.showStepMarker) "点击位置标记：开" else "点击位置标记：关"
-        barMsgJob?.cancel()
-        barMsgJob = scope.launch {
-            delay(1800)
-            if (barMsg != null) barMsg = null
-        }
     }
 
     private fun toggleRecord() {
@@ -666,7 +772,6 @@ class FloatingManager(
             )
             store.upsertFlow(f)
             editingId = f.id
-            setFocusable(true)
         } else {
             val updated = target.copy(steps = target.steps + steps)
             store.upsertFlow(updated)

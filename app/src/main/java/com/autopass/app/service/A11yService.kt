@@ -27,6 +27,7 @@ import com.autopass.app.model.StepParams
 import com.autopass.app.model.StepResult
 import com.autopass.app.model.StepRun
 import com.autopass.app.model.StepType
+import com.autopass.app.overlay.OverlayHub
 import com.autopass.app.overlay.TouchRecorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -41,6 +42,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 import kotlin.math.hypot
 import kotlin.math.max
@@ -68,6 +70,9 @@ data class RunProgress(
  *  - 通过触摸探索事件录制操作
  *  - 串行执行流程，支持重复、间隔、抖动、循环
  */
+/** 穿透标志切换后，等输入窗口（触摸区域）异步送达 InputDispatcher 的时间 */
+private const val PASS_THROUGH_SETTLE_MS = 80L
+
 class A11yService : AccessibilityService() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -437,7 +442,10 @@ class A11yService : AccessibilityService() {
         gestureLock.withLock {
             val path = Path().apply { moveTo(x, y) }
             val stroke = GestureDescription.StrokeDescription(path, 0L, max(1L, holdMs))
-            if (!dispatchAndAwait(GestureDescription.Builder().addStroke(stroke).build())) {
+            val ok = withPassThrough {
+                dispatchAndAwait(GestureDescription.Builder().addStroke(stroke).build())
+            }
+            if (!ok) {
                 throw IllegalStateException("点击手势注入失败")
             }
             gestureGap()
@@ -457,10 +465,41 @@ class A11yService : AccessibilityService() {
                 path.lineTo(x2, y2)
             }
             val stroke = GestureDescription.StrokeDescription(path, 0L, max(16L, durationMs))
-            if (!dispatchAndAwait(GestureDescription.Builder().addStroke(stroke).build())) {
+            val ok = withPassThrough {
+                dispatchAndAwait(GestureDescription.Builder().addStroke(stroke).build())
+            }
+            if (!ok) {
                 throw IllegalStateException("滑动手势注入失败")
             }
             gestureGap()
+        }
+    }
+
+    /**
+     * 注入手势期间让悬浮层穿透触摸。
+     *
+     * 注入的是屏幕绝对坐标，落点由最上层可触摸窗口接收 —— 悬浮面板正压在目标上时，
+     * 自动点击会打在面板自己身上（点中面板按钮、甚至把面板下方的 App 拉回前台），
+     * 目标 App 根本收不到这次点击。
+     *
+     * 开关必须在注入**之前**生效、结束后立刻恢复，所以切到主线程同步执行
+     * （WindowManager.updateViewLayout 只能在主线程调）。
+     *
+     * 还要等一小会儿：updateViewLayout 改完标志后，输入窗口（含触摸区域）通过
+     * oneway 事务异步送到 InputDispatcher，不等的话手势会打到还没更新的旧触摸区域上。
+     */
+    private suspend fun <T> withPassThrough(block: suspend () -> T): T {
+        withContext(Dispatchers.Main) { OverlayHub.setPassThrough(true) }
+        try {
+            delay(PASS_THROUGH_SETTLE_MS)
+            return block()
+        } finally {
+            // 用 NonCancellable：运行被手动停止时协程已取消，
+            // 否则 finally 里的 withContext 会直接抛 CancellationException，
+            // 穿透标志永远关不掉（悬浮窗就再也点不动了）。
+            withContext(Dispatchers.Main + kotlinx.coroutines.NonCancellable) {
+                OverlayHub.setPassThrough(false)
+            }
         }
     }
 

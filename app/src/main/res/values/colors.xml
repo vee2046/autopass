@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#2E5BFF</color>
+
+    <!-- 启动页窗口底色。与 ui/theme/Color.kt 的 BgLight / BgDark 保持一致。
+         之前写死 @android:color/white，深色模式下会闪一下白屏。 -->
+    <color name="autopass_window_bg">#F5F7FA</color>
 </resources>

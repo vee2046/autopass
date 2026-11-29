@@ -23,21 +23,13 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.autopass.app.model.Flow
-import com.autopass.app.model.Step
-import com.autopass.app.model.StepParams
-import com.autopass.app.model.StepType
-import com.autopass.app.overlay.CrossMode
 import com.autopass.app.overlay.FloatingService
 import com.autopass.app.overlay.OverlayHub
 import com.autopass.app.util.Permissions
 import com.autopass.app.service.A11yService
-import com.autopass.app.service.RunState
 import com.autopass.app.service.ServiceStatus
-import com.autopass.app.ui.AutoPassTheme
-import com.autopass.app.ui.EditorScreen
-import com.autopass.app.ui.HomeScreen
-import com.autopass.app.ui.RunsScreen
-import com.autopass.app.ui.SettingsScreen
+import com.autopass.app.ui.LauncherScreen
+import com.autopass.app.ui.theme.AutoPassTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 
 class MainActivity : ComponentActivity() {
@@ -66,7 +58,7 @@ class MainActivity : ComponentActivity() {
         @Volatile
         var wantForeground = false
 
-        /** App 是否在前台（悬浮层裁决可见性用：前台隐藏悬浮窗，退后台显示） */
+        /** App 是否在前台（悬浮层已改为前台也显示，这里只作为状态位暴露给外部） */
         @Volatile
         var isForeground = false
     }
@@ -131,9 +123,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             AutoPassTheme {
                 AppRoot(
-                    launchFlowId,
-                    onExportFlows = { exportLauncher.launch("autopass-flows.json") },
-                    onImportFlows = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }
+                    launchFlowId = launchFlowId,
+                    // 把 App 退到后台，让悬浮面板露在目标 App 上面
+                    onShowFloating = {
+                        FloatingService.instance?.showPanel()
+                        moveTaskToBack(true)
+                    }
                 )
             }
         }
@@ -318,8 +313,10 @@ class MainActivity : ComponentActivity() {
 
     /**
      * 生命周期 → 悬浮窗可见性：
-     * - 在前台：主界面就是完整界面，隐藏悬浮窗（运行/录制中保留悬浮条，方便随时停止）
-     * - 退后台：悬浮窗接管（空闲 = 全功能面板，运行/录制中 = 悬浮条）
+     * - 正常路径（App 前台）：悬浮面板**照常显示**。新设计里 App 只是极简启动页，
+     *   悬浮层才是主界面，前台把悬浮窗藏掉的话，启动页上的「显示悬浮面板」按下去就没反应了。
+     * - wantForeground（悬浮层回前台弹原生输入框 / 文件选择器）：这时才藏悬浮窗，
+     *   处理完由 backToFloating() 重新 showPanel + 退到后台。
      */
     override fun onResume() {
         super.onResume()
@@ -348,13 +345,7 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
-        val running = A11yService.runState.value == RunState.RUNNING ||
-                A11yService.runState.value == RunState.PAUSED
-        if (running) {
-            FloatingService.instance?.showPanel()
-        } else {
-            FloatingService.instance?.hidePanel(reset = false)
-        }
+        FloatingService.instance?.showPanel()
     }
 
     override fun onPause() {
@@ -365,18 +356,19 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private sealed interface Route {
-    data object Home : Route
-    data object Runs : Route
-    data object Settings : Route
-    data class Editor(val flowId: String) : Route
-}
-
+/**
+ * App 根内容：只剩一个极简启动页。
+ *
+ * 新设计里所有流程相关的操作都在悬浮层完成（列表 / 编辑 / 历史 / 设置 / 权限），
+ * 全屏只负责三件事：
+ * 1. 告诉用户权限还差什么（无障碍服务、悬浮窗）
+ * 2. 给一个「显示悬浮面板」的入口
+ * 3. 承接悬浮层回前台的原生输入框 / 文件选择器
+ */
 @Composable
 private fun AppRoot(
     launchFlowId: MutableStateFlow<String?>,
-    onExportFlows: () -> Unit,
-    onImportFlows: () -> Unit
+    onShowFloating: () -> Unit
 ) {
     val ctx = LocalContext.current
     val app = ctx.applicationContext as AutoPassApp
@@ -385,15 +377,10 @@ private fun AppRoot(
     val overlay = remember { OverlayHub.get(ctx) }
 
     val flows by store.flows.collectAsStateWithLifecycle()
-    val runs by store.runs.collectAsStateWithLifecycle()
     val serviceStatus by A11yService.status.collectAsStateWithLifecycle()
-    val isRecording by A11yService.isRecording.collectAsStateWithLifecycle()
     val launchFlow by launchFlowId.collectAsStateWithLifecycle()
 
-    var route by remember { mutableStateOf<Route>(Route.Home) }
     var overlayGranted by remember { mutableStateOf(false) }
-    var pendingSteps by remember { mutableStateOf<List<Step>>(emptyList()) }
-    var swipeStart by remember { mutableStateOf<Pair<Float, Float>?>(null) }
 
     fun toast(msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
 
@@ -403,89 +390,26 @@ private fun AppRoot(
         if (!granted) toast("未授权通知，任务结束时不会提醒")
     }
 
-    fun refreshPermissions() {
-        overlayGranted = overlay.canDraw
-    }
-
+    // 悬浮窗权限状态：每次回到前台重新读一次（用户可能在系统设置里改过）
     DisposableEffect(Unit) {
         val owner = ctx as? LifecycleOwner
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) refreshPermissions()
+            if (event == Lifecycle.Event.ON_RESUME) overlayGranted = overlay.canDraw
         }
         owner?.lifecycle?.addObserver(observer)
-        refreshPermissions()
+        overlayGranted = overlay.canDraw
         onDispose { owner?.lifecycle?.removeObserver(observer) }
-    }
-
-    // 录制结束后把录到的步骤交给编辑器。
-    // 消费互斥：只有 App 在前台才消费（后台时由悬浮层处理），takeRecordedSteps 原子取走，不会重复。
-    var wasRecording by remember { mutableStateOf(false) }
-    LaunchedEffect(isRecording) {
-        if (wasRecording && !isRecording && MainActivity.isForeground) {
-            val steps = A11yService.takeRecordedSteps()
-            if (steps.isNotEmpty()) pendingSteps = steps
-        }
-        wasRecording = isRecording
-    }
-
-    // 运行控制条的生命周期由常驻的 OverlayController 自己管（App 退到后台后 Activity 不再收集状态流，
-    // 放在这里会导致运行结束后控制条一直留在屏幕上）
-
-    // 导入 / 导出由 Activity 层的 launcher 负责（悬浮层也会用到），这里直接转调
-
-    fun addCrosshairStep(x: Float, y: Float, mode: CrossMode) {
-        val step = when (mode) {
-            CrossMode.TAP -> Step(
-                type = StepType.TAP,
-                params = StepParams(x = x, y = y, holdMs = 60L)
-            )
-
-            CrossMode.LONG_PRESS -> Step(
-                type = StepType.LONG_PRESS,
-                params = StepParams(x = x, y = y, holdMs = 800L)
-            )
-
-            CrossMode.SWIPE_START -> {
-                swipeStart = x to y
-                toast("已设置滑动起点，现在选「滑动终点」")
-                return
-            }
-
-            CrossMode.SWIPE_END -> {
-                val s = swipeStart
-                if (s == null) {
-                    toast("请先选「滑动起点」")
-                    return
-                }
-                swipeStart = null
-                Step(
-                    type = StepType.SWIPE,
-                    params = StepParams(x = s.first, y = s.second, x2 = x, y2 = y, durationMs = 400L)
-                )
-            }
-        }
-        pendingSteps = pendingSteps + step
-        toast("已添加：${step.type.label}")
-    }
-
-    fun openCrosshair() {
-        if (!overlay.canDraw) {
-            toast("请先授予悬浮窗权限")
-            route = Route.Settings
-            return
-        }
-        overlay.showCrosshair { x, y, mode -> addCrosshairStep(x, y, mode) }
     }
 
     fun startRun(flow: Flow) {
         if (A11yService.status.value != ServiceStatus.ENABLED) {
-            toast("请先在「设置 → 权限」开启无障碍服务")
-            route = Route.Settings
+            toast("请先开启无障碍服务")
+            Permissions.openAccessibilitySettings(ctx)
             return
         }
         if (!overlay.canDraw) {
             toast("请先授予悬浮窗权限")
-            route = Route.Settings
+            Permissions.openOverlaySettings(ctx)
             return
         }
         // 第一次运行时顺带申请通知权限（仅一次，拒绝后不再打扰）
@@ -497,23 +421,8 @@ private fun AppRoot(
         }
         store.upsertFlow(flow)
         A11yService.instance?.startRun(flow)
-        // 运行条由悬浮窗承载：显示悬浮窗，FloatingManager 会按运行状态切到简化条
+        // 运行控制条由悬浮层承载：显示悬浮窗，FloatingManager 会按运行状态切到简化条
         FloatingService.instance?.showPanel()
-    }
-
-    fun startRecording() {
-        if (A11yService.status.value != ServiceStatus.ENABLED) {
-            toast("请先开启无障碍服务")
-            route = Route.Settings
-            return
-        }
-        A11yService.instance?.setRecordingMode(true)
-        // 录制控制条已并入悬浮窗，这里只注册准星取点回调
-        overlay.setPickHandler { x, y, mode -> addCrosshairStep(x, y, mode) }
-    }
-
-    fun stopRecording() {
-        A11yService.instance?.setRecordingMode(false)
     }
 
     // 外部触发：Intent 带 autopass_run_flow 时自动运行对应流程（等无障碍服务就绪）
@@ -525,79 +434,11 @@ private fun AppRoot(
         startRun(flow)
     }
 
-    when (val r = route) {
-        is Route.Home -> HomeScreen(
-            flows = flows,
-            serviceEnabled = serviceStatus == ServiceStatus.ENABLED,
-            overlayGranted = overlayGranted,
-            onOpenFlow = { route = Route.Editor(it.id) },
-            onRunFlow = { startRun(it) },
-            onNewFlow = {
-                val f = Flow(name = "新流程")
-                store.upsertFlow(f)
-                route = Route.Editor(f.id)
-            },
-            onRecordFlow = {
-                val f = Flow(name = "录制流程")
-                store.upsertFlow(f)
-                route = Route.Editor(f.id)
-                startRecording()
-            },
-            onQuickClicker = {
-                val step = Step(
-                    type = StepType.TAP,
-                    repeatCount = 100,
-                    repeatIntervalMs = 100L,
-                    params = StepParams(x = 0.5f, y = 0.5f, holdMs = 60L)
-                )
-                val f = Flow(name = "连点器", steps = listOf(step))
-                store.upsertFlow(f)
-                route = Route.Editor(f.id)
-                toast("已创建连点器，用「准星取点」设定位置")
-            },
-            onOpenRuns = { route = Route.Runs },
-            onOpenSettings = { route = Route.Settings },
-            onOpenAccessibility = { Permissions.openAccessibilitySettings(ctx) },
-            onOpenOverlay = { Permissions.openOverlaySettings(ctx) },
-            onDeleteFlow = { store.deleteFlow(it.id) },
-            onDuplicateFlow = { store.duplicateFlow(it.id) },
-            onToggleFavorite = { store.toggleFavorite(it.id) }
-        )
-
-        is Route.Editor -> {
-            val flow = flows.firstOrNull { it.id == r.flowId }
-            if (flow == null) {
-                route = Route.Home
-            } else {
-                EditorScreen(
-                    flow = flow,
-                    onBack = { route = Route.Home },
-                    onSave = { store.upsertFlow(it); toast("已保存") },
-                    onRun = { startRun(it) },
-                    onStartRecord = { startRecording() },
-                    onStopRecord = { stopRecording() },
-                    onOpenCrosshair = { openCrosshair() },
-                    isRecording = isRecording,
-                    incomingSteps = pendingSteps,
-                    onIncomingConsumed = { pendingSteps = emptyList() }
-                )
-            }
-        }
-
-        is Route.Runs -> RunsScreen(
-            runs = runs,
-            onBack = { route = Route.Home },
-            onClear = { store.clearRuns(); toast("已清空") }
-        )
-
-        is Route.Settings -> SettingsScreen(
-            settings = settings,
-            serviceEnabled = serviceStatus == ServiceStatus.ENABLED,
-            overlayGranted = overlayGranted,
-            onBack = { route = Route.Home },
-            onExportAll = { onExportFlows() },
-            onImport = { onImportFlows() },
-            onClearRuns = { store.clearRuns(); toast("已清空") }
-        )
-    }
+    LauncherScreen(
+        serviceEnabled = serviceStatus == ServiceStatus.ENABLED,
+        overlayGranted = overlayGranted,
+        onOpenAccessibility = { Permissions.openAccessibilitySettings(ctx) },
+        onOpenOverlay = { Permissions.openOverlaySettings(ctx) },
+        onShowFloating = onShowFloating
+    )
 }

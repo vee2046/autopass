@@ -55,7 +55,7 @@ class FloatingService : Service() {
         NotificationCompat.Builder(this, AutoPassApp.CHANNEL_FLOAT)
             .setSmallIcon(R.drawable.ic_stat_autopass)
             .setContentTitle("AutoPass 悬浮面板运行中")
-            .setContentText("点击可回到 AutoPass 管理流程")
+            .setContentText("点击可打开 AutoPass 启动页")
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setContentIntent(

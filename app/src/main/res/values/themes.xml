@@ -1,6 +1,7 @@
 <resources>
     <style name="Theme.AutoPass" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@android:color/white</item>
+        <!-- 深浅两套底色由 values / values-night 的 autopass_window_bg 提供 -->
+        <item name="android:windowBackground">@color/autopass_window_bg</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>

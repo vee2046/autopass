@@ -3,8 +3,8 @@ package com.autopass.app.overlay
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -31,6 +31,24 @@ enum class CrossMode(val label: String, val short: String) {
     SWIPE_START("滑动起点", "起点"),
     SWIPE_END("滑动终点", "终点")
 }
+
+/** 准星十字线颜色：黑（压在明黄圆盘上切成四象限），与设计稿 screen 13 一致 */
+const val CROSS_TINT = 0xFF1A1A1A.toInt()
+
+/** 悬浮玻璃底：深色玻璃 92% 不透明 */
+private const val GLASS_BG = 0xEA12161F.toInt()
+
+/** 取点面板专用：浮在任意 App 之上，必须完全不透明 */
+private const val PANEL_SOLID = 0xFF12161F.toInt()
+
+/** 玻璃描边：白 9% */
+private const val GLASS_BORDER = 0x17FFFFFF
+
+/** 主文字色（与主题 text-1 对齐） */
+private const val TEXT_1 = 0xFFE8ECF5.toInt()
+
+/** 次文字色（与主题 text-2 对齐） */
+private const val TEXT_2 = 0xCC9AA5B8.toInt()
 
 /**
  * 悬浮控制层：准星取点 / 执行位置标记。
@@ -125,30 +143,30 @@ class OverlayController(private val context: Context) {
             WindowManager.LayoutParams.TYPE_PHONE
     }
 
-    private fun pill(color: Int = 0xE6202433.toInt(), radius: Int = 18): GradientDrawable =
+    private fun pill(color: Int = GLASS_BG, radius: Int = 18): GradientDrawable =
         GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             setColor(color)
             cornerRadius = dp(radius).toFloat()
-            setStroke(dp(1), 0x33FFFFFF)
+            setStroke(dp(1), GLASS_BORDER)
         }
 
     /** 竖版面板容器 */
-    private fun panelRoot(): LinearLayout = LinearLayout(context).apply {
+    private fun panelRoot(color: Int = GLASS_BG): LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         setPadding(dp(10), dp(8), dp(10), dp(10))
-        background = pill()
+        background = pill(color)
     }
 
     private fun chip(label: String, onClick: () -> Unit): TextView =
         TextView(context).apply {
             text = label
-            setTextColor(Color.WHITE)
+            setTextColor(TEXT_1)
             textSize = 13f
             gravity = Gravity.CENTER
             setPadding(dp(12), dp(7), dp(12), dp(7))
-            background = pill(0x33FFFFFF, 16)
+            background = pill(0x1AFFFFFF, 16)
             setOnClickListener { onClick() }
         }
 
@@ -171,8 +189,27 @@ class OverlayController(private val context: Context) {
         return t
     }
 
+    /** 自绘方向箭头（居中单颗） */
+    private fun arrowChip(dir: Int, onClick: () -> Unit): View =
+        ArrowView(context, dir).apply {
+            background = pill(0x1AFFFFFF, 16)
+            setOnClickListener { onClick() }
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(40))
+        }
+
+    /** 自绘方向箭头（行内等宽分布） */
+    private fun arrowChipW(dir: Int, onClick: () -> Unit): View =
+        ArrowView(context, dir).apply {
+            background = pill(0x1AFFFFFF, 16)
+            setOnClickListener { onClick() }
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply {
+                marginStart = dp(3)
+                marginEnd = dp(3)
+            }
+        }
+
     private fun title(text: String): TextView = TextView(context).apply {
-        setTextColor(Color.WHITE)
+        setTextColor(TEXT_1)
         textSize = 14f
         setTypeface(typeface, Typeface.BOLD)
         gravity = Gravity.CENTER
@@ -209,7 +246,7 @@ class OverlayController(private val context: Context) {
             crossCy = screenHeight() / 2
         }
         if (crossView == null) {
-            val view = CrosshairView(context, 0xEE2E5BFF.toInt())
+            val view = CrosshairView(context, CROSS_TINT)
             crossView = view
             crossParams = baseParams().apply {
                 width = crossSize
@@ -245,13 +282,14 @@ class OverlayController(private val context: Context) {
 
     private fun showCrosshairPanel() {
         if (crossPanel != null) return
-        val root = panelRoot()
+        // 取点面板浮在任意 App 之上，底下可能是彩色界面 —— 用不透明底，避免内容透出来干扰读数。
+        val root = panelRoot(PANEL_SOLID)
 
         root.addView(fullWidth(title("准星取点 · ${crossMode.label}")))
 
         // 坐标显示
         val pos = TextView(context).apply {
-            setTextColor(0xCCFFFFFF.toInt())
+            setTextColor(TEXT_2)
             textSize = 12f
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(6))
@@ -277,14 +315,14 @@ class OverlayController(private val context: Context) {
             root.addView(r)
         }
 
-        // 方向微调
+        // 方向微调（自绘箭头，不使用 Unicode 字符）
         val upRow = row()
-        upRow.addView(chip("↑") { nudge(0, -1) })
+        upRow.addView(arrowChip(0) { nudge(0, -1) })
         root.addView(upRow)
         val moveRow = row()
-        moveRow.addView(chipW("←") { nudge(-1, 0) })
-        moveRow.addView(chipW("↓") { nudge(0, 1) })
-        moveRow.addView(chipW("→") { nudge(1, 0) })
+        moveRow.addView(arrowChipW(1) { nudge(-1, 0) })
+        moveRow.addView(arrowChipW(2) { nudge(0, 1) })
+        moveRow.addView(arrowChipW(3) { nudge(1, 0) })
         root.addView(moveRow)
 
         // 操作按钮
@@ -299,6 +337,9 @@ class OverlayController(private val context: Context) {
         val p = baseParams().apply {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             y = dp(16)
+            // 固定宽度：wrap_content + weight 行会让行内 chip 撑满整屏（实测 780px），
+            // 设计稿要求 200dp 窄面板底部居中。
+            width = dp(200)
             flags = flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
         }
         crossPanelParams = p
@@ -377,7 +418,7 @@ class OverlayController(private val context: Context) {
         var p = markerParams
         if (view == null || p == null) {
             // 黑色十字 + 明黄实心底盘，深色游戏画面上最清晰
-            view = CrosshairView(context, 0xFF1A1A1A.toInt())
+            view = CrosshairView(context, CROSS_TINT)
             p = baseParams().apply {
                 width = size
                 height = size
@@ -508,9 +549,8 @@ class OverlayController(private val context: Context) {
     }
 }
 
-/** 准星：明黄色实心圆盘 + 十字 */
-@SuppressLint("ViewConstructor")
-class CrosshairView(context: Context, private val tint: Int = 0xEE2E5BFF.toInt()) : View(context) {
+/** 准星：明黄色实心圆盘 + 黑色十字（不描边圆环，十字直接把黄盘切成四象限） */@SuppressLint("ViewConstructor")
+class CrosshairView(context: Context, private val tint: Int = CROSS_TINT) : View(context) {
     // 注意：参数名不能叫 color —— 在 Paint.apply { } 里 color 会解析到 Paint.color 自身（隐式 receiver 优先），
     // 导致 this.color = color 变成自赋值，描边永远是黑色。
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -531,8 +571,37 @@ class CrosshairView(context: Context, private val tint: Int = 0xEE2E5BFF.toInt()
         val cx = width / 2f
         val cy = height / 2f
         canvas.drawCircle(cx, cy, r - 4f, fill)
-        canvas.drawCircle(cx, cy, r - 4f, paint)
         canvas.drawLine(cx - r, cy, cx + r, cy, paint)
         canvas.drawLine(cx, cy - r, cx, cy + r, paint)
+    }
+}
+
+/**
+ * 方向箭头（自绘，不用 Unicode 字符 —— 不同系统字形粗细不一，且部分 ROM 缺字）。
+ * dir：0=上 1=左 2=下 3=右
+ */
+@SuppressLint("ViewConstructor")
+class ArrowView(context: Context, private val dir: Int) : View(context) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 4f
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        color = TEXT_1
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val cx = width / 2f
+        val cy = height / 2f
+        val r = minOf(width, height) * 0.22f
+        val path = Path()
+        when (dir) {
+            0 -> { path.moveTo(cx - r, cy + r); path.lineTo(cx, cy - r); path.lineTo(cx + r, cy + r) }
+            1 -> { path.moveTo(cx + r, cy - r); path.lineTo(cx - r, cy); path.lineTo(cx + r, cy + r) }
+            2 -> { path.moveTo(cx - r, cy - r); path.lineTo(cx, cy + r); path.lineTo(cx + r, cy - r) }
+            else -> { path.moveTo(cx - r, cy - r); path.lineTo(cx + r, cy); path.lineTo(cx - r, cy + r) }
+        }
+        canvas.drawPath(path, p)
     }
 }

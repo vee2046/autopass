@@ -1,9 +1,12 @@
 package com.autopass.app.util
 
+import android.app.AppOpsManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
+import android.os.Process
 import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 
@@ -84,4 +87,33 @@ object Permissions {
     /** 通知是否可用（API 33+ 需运行时权限，这里统一用兼容性判断） */
     fun isNotificationEnabled(context: Context): Boolean =
         NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+    /** 是否已被列入「忽略电池优化」名单 */
+    fun isBatteryOptimizationIgnored(context: Context): Boolean {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
+        return runCatching { pm.isIgnoringBatteryOptimizations(context.packageName) }.getOrDefault(false)
+    }
+
+    /**
+     * AppOpsManager.OPSTRICT_ENABLE 是隐藏 API 常量，公开 SDK 里取不到，
+     * 这里直接用它的字面量值（等于 "android:enable_restricted_settings"）。
+     */
+    private const val OP_ENABLE_RESTRICTED_SETTINGS = "android:enable_restricted_settings"
+
+    /**
+     * Android 15+ 侧载应用的「允许受限设置」是否已开启。
+     * 未开启时无障碍开关是灰的，用户必须在系统设置的 App 详情页里手动放行。
+     */
+    fun isRestrictedSettingAllowed(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return true
+        val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return true
+        return runCatching {
+            val mode = appOps.unsafeCheckOpNoThrow(
+                OP_ENABLE_RESTRICTED_SETTINGS,
+                Process.myUid(),
+                context.packageName
+            )
+            mode == AppOpsManager.MODE_ALLOWED
+        }.getOrDefault(true)
+    }
 }
