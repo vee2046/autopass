@@ -43,6 +43,9 @@ gh auth login          # 只做一次：GitHub.com → SSH → 浏览器确认
 
 ## 二、每次发版
 
+先在仓库根目录的 [CHANGELOG.md](../CHANGELOG.md) 顶部写好这一版的中文更新说明，
+CI 会自动把对应段落抽出来放到 Release 说明的最前面。
+
 ```bash
 cd <本仓库路径>
 
@@ -61,8 +64,9 @@ CI（`.github/workflows/release.yml`）会依次：
    （`versionName = 0.2.1`，`versionCode = 201`—— 由 `major*10000 + minor*100 + patch` 算出）
 3. `./gradlew :app:assembleRelease`
 4. 用 `apksigner verify` 校验签名，不通过就中止
-5. 建 GitHub Release（已存在同名 release 就覆盖 APK 资产）
-6. 附带产出一个 build artifact
+5. 从 `CHANGELOG.md` 抽出这一版的段落，拼上自动生成的提交列表
+6. 建 GitHub Release（已存在同名 release 就覆盖 APK 资产并刷新说明）
+7. 附带产出一个 build artifact
 
 GitHub Actions 页面能看到构建日志；Release 页面能下载 `autopass-0.2.1.apk`。
 

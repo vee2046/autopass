@@ -131,19 +131,72 @@ jobs:
           "$APKSIGNER" verify --print-certs "${{ steps.apk.outputs.path }}" || {
             echo "::error::APK 签名校验失败"; exit 1; }
 
+      - name: 抽取 CHANGELOG 段落
+        id: notes
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          VER="${TAG#v}"
+          BODY=""
+          if [ -f CHANGELOG.md ]; then
+            # 抓取 "## [VER] - 日期" 到下一个 "## [" 之间的段落
+            BODY=$(awk -v ver="$VER" '
+              $0 ~ "^## \\[" ver "\\]" { inblock=1; next }
+              inblock && /^## \[/ { inblock=0 }
+              inblock { print }
+            ' CHANGELOG.md | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' | sed '/./,$!d' | sed 's/[[:space:]]*$//')
+          fi
+          if [ -n "$BODY" ]; then
+            printf '%s\n' "$BODY" > notes.md
+            echo "有 CHANGELOG 段落（$(wc -l < notes.md | tr -d ' ') 行）"
+          else
+            : > notes.md
+            echo "::warning::CHANGELOG.md 里没有 $VER 的段落，release 说明将只用自动生成的提交列表"
+          fi
+
+      - name: 拼装 Release 说明
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # 中文 changelog 放前面，GitHub 自动生成的提交列表放后面
+          {
+            if [ -s notes.md ]; then
+              echo "## 本次更新"
+              echo
+              cat notes.md
+              echo
+              echo "---"
+              echo
+            fi
+            AUTO=$(gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+                     -f tag_name="$TAG" -f target_commitish="$TAG" --jq .body 2>/dev/null || true)
+            if [ -n "$AUTO" ]; then
+              printf '%s\n' "$AUTO"
+            else
+              PREV=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq '[.[].tag_name] | .[0] // empty' 2>/dev/null || true)
+              echo "**完整提交列表**：https://github.com/$GITHUB_REPOSITORY/compare/$PREV...$TAG"
+            fi
+          } > body.md
+          echo "--- release 说明预览 ---"
+          cat body.md
+
       - name: 创建 GitHub Release
         env:
           TAG: ${{ steps.version.outputs.tag }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          # 已存在同名 release 就更新资产，不重复创建
+          # 已存在同名 release 就更新资产并刷新说明，不重复创建
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${{ steps.apk.outputs.path }}" --clobber
+            gh release edit "$TAG" --notes-file body.md
           else
             gh release create "$TAG" "${{ steps.apk.outputs.path }}" \
               --title "AutoPass $TAG" \
-              --generate-notes
+              --notes-file body.md
           fi
 
       - name: 上传构建产物

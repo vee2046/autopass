@@ -67,6 +67,9 @@ gh auth login                        # 只需一次
 ./scripts/setup-github-secrets.sh    # 把签名密钥写进仓库 Actions Secret
 ```
 
+每次发版前在 [CHANGELOG.md](CHANGELOG.md) 里写好这一版的中文更新说明，CI 会自动把对应
+段落抽出来放到 GitHub Release 说明的最前面，后面附上自动生成的提交列表。
+
 ## 构建
 
 ```bash
