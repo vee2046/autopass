@@ -75,7 +75,7 @@ object UpdateController {
      * 调起系统安装器。
      * @return true = 已打开安装界面；false = 需要用户先去授权「安装未知应用」
      */
-    fun install(context: Context, apkPath: String): Boolean {
+    fun install(context: Context, apkPath: String, info: UpdateInfo): Boolean {
         val file = File(apkPath)
         if (!file.exists()) {
             _state.value = UpdateState.Failed("安装包不存在，请重新下载")
@@ -84,9 +84,9 @@ object UpdateController {
         val app = context.applicationContext
 
         // Android 8+ 需要用户先授权「安装未知应用」
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            !app.packageManager.canRequestPackageInstalls()
-        ) {
+        if (!canInstallPackages(app)) {
+            // 说清楚要去哪、回来怎么继续，别把用户扔进设置页就不管了
+            _state.value = UpdateState.NeedsInstallPermission(info, apkPath)
             val i = Intent(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:${app.packageName}")
@@ -130,8 +130,23 @@ object UpdateController {
     fun act(context: Context, state: UpdateState) {
         when (state) {
             is UpdateState.Available -> download(context, state.info)
-            is UpdateState.ReadyToInstall -> install(context, state.apkPath)
+            is UpdateState.ReadyToInstall -> install(context, state.apkPath, state.info)
+            // 已经授权过一次了；没授权的话 install() 会再把状态设回 NeedsInstallPermission
+            is UpdateState.NeedsInstallPermission -> install(context, state.apkPath, state.info)
             else -> check(context)
+        }
+    }
+
+    /**
+     * 系统是否允许本应用安装未知来源的包。
+     * Android 8 以下没有这个限制，一律视为允许。
+     */
+    fun canInstallPackages(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+        return try {
+            context.applicationContext.packageManager.canRequestPackageInstalls()
+        } catch (e: Exception) {
+            true
         }
     }
 

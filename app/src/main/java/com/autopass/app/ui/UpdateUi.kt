@@ -12,8 +12,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,6 +26,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.autopass.app.update.AppVersion
 import com.autopass.app.update.UpdateController
 import com.autopass.app.update.UpdateState
@@ -44,6 +50,7 @@ object UpdateUi {
         is UpdateState.Available -> "发现新版本 ${state.info.versionName}"
         is UpdateState.Downloading -> "下载中 ${state.percent}%"
         is UpdateState.ReadyToInstall -> "已下载 ${state.info.versionName}"
+        is UpdateState.NeedsInstallPermission -> "请先允许「安装未知应用」，再回来安装"
         is UpdateState.Failed -> state.message
     }
 
@@ -55,6 +62,7 @@ object UpdateUi {
         is UpdateState.Available -> "下载"
         is UpdateState.Downloading -> null
         is UpdateState.ReadyToInstall -> "安装"
+        is UpdateState.NeedsInstallPermission -> "去授权"
         is UpdateState.Failed -> "重试"
     }
 
@@ -63,12 +71,15 @@ object UpdateUi {
 
     /** 是否有新版本可装（决定是否显示版本号对比） */
     fun hasUpdate(state: UpdateState): Boolean =
-        state is UpdateState.Available || state is UpdateState.ReadyToInstall
+        state is UpdateState.Available ||
+            state is UpdateState.ReadyToInstall ||
+            state is UpdateState.NeedsInstallPermission
 
     /** 有新版本时的目标版本号 */
     fun targetVersion(state: UpdateState): String? = when (state) {
         is UpdateState.Available -> state.info.versionName
         is UpdateState.ReadyToInstall -> state.info.versionName
+        is UpdateState.NeedsInstallPermission -> state.info.versionName
         else -> null
     }
 }
@@ -88,6 +99,34 @@ fun UpdateRow(modifier: Modifier = Modifier) {
     val action = UpdateUi.actionLabel(state)
     val target = UpdateUi.targetVersion(state)
 
+    // 用户可能刚从系统设置里授权完「安装未知应用」再回来，
+    // 权限状态变了，按钮文案就得跟着变，否则会一直显示「去授权」把人绕进去。
+    // 所以监听一次 ON_RESUME，回到前台就重新读一次权限。
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var permRefresh by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            // Activity 回到前台会走 ON_START / ON_RESUME；
+            // 悬浮层的宿主只到 STARTED，所以两个都听
+            if (event == Lifecycle.Event.ON_START || event == Lifecycle.Event.ON_RESUME) {
+                permRefresh++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val permissionGranted = remember(state, context, permRefresh) {
+        UpdateController.canInstallPackages(context)
+    }
+    val blocked = !permissionGranted &&
+        (state is UpdateState.ReadyToInstall || state is UpdateState.NeedsInstallPermission)
+    val statusText = if (blocked && state is UpdateState.ReadyToInstall) {
+        "请先允许「安装未知应用」，再回来安装"
+    } else {
+        status
+    }
+    val actionText = if (blocked) "去授权" else action
+
     Row(
         modifier
             .fillMaxWidth()
@@ -96,7 +135,7 @@ fun UpdateRow(modifier: Modifier = Modifier) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                status ?: "当前版本 $currentNorm",
+                statusText ?: "当前版本 $currentNorm",
                 fontSize = 12.sp,
                 color = if (UpdateUi.isError(state)) c.danger else c.text2,
                 maxLines = 2,
@@ -111,7 +150,7 @@ fun UpdateRow(modifier: Modifier = Modifier) {
                 )
             }
         }
-        if (action != null) {
+        if (actionText != null) {
             Box(
                 Modifier
                     .heightIn(min = 32.dp)
@@ -122,7 +161,7 @@ fun UpdateRow(modifier: Modifier = Modifier) {
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    action,
+                    actionText,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     color = c.brand

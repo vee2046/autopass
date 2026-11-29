@@ -67,6 +67,15 @@ sealed interface UpdateState {
 
     /** 下载完成，等待用户点「安装」 */
     data class ReadyToInstall(val info: UpdateInfo, val apkPath: String) : UpdateState
+
+    /**
+     * APK 已下载，但系统还没允许本应用安装未知来源的包。
+     *
+     * Android 8+ 必须先由用户在系统设置里给「安装未知应用」授权，
+     * 否则调起安装器会直接被系统拦掉，用户会看到一个空白的失败页。
+     * 单独建模是为了把这一步说清楚，而不是当成「安装失败」。
+     */
+    data class NeedsInstallPermission(val info: UpdateInfo, val apkPath: String) : UpdateState
 }
 
 /** 版本号比较 */
