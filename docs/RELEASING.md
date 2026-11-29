@@ -1,40 +1,38 @@
 # 发布流程（GitHub Releases + App 内自动更新）
 
-AutoPass 的「检查更新」读的是 GitHub 仓库的 **latest release**，拿到 release 里的 `.apk`
-资产后下载并唤起系统安装器。所以发布只要做一件事：**打一个 tag，CI 自动出包 + 建 release**。
+AutoPass 的「检查更新」读的是 GitHub 仓库的 **release 列表**，拿到第一个正式版 release 里的
+`.apk` 资产后下载并唤起系统安装器。所以发布只要做一件事：**打一个 tag，CI 自动出包 + 建 release**。
 
-仓库：`https://github.com/vee2046/autopass.git`
+仓库：`https://github.com/vee2046/autopass.git`（已建好，默认分支 `master`）
 
 ---
 
 ## 一、一次性准备（只做一次）
 
-### 1. 建仓库并推送
+### 1. 存 4 个 GitHub Secret
+
+推荐用仓库里的一键脚本（需要先 `gh auth login` 登录一次 GitHub 官方 CLI）：
 
 ```bash
 cd /Users/wuwei/Documents/dev/autopass
-git remote add origin https://github.com/vee2046/autopass.git
-git push -u origin main
+gh auth login          # 只做一次：GitHub.com → SSH → 浏览器确认
+./scripts/setup-github-secrets.sh
 ```
 
-### 2. 存 4 个 GitHub Secret
-
-在仓库 **Settings → Secrets and variables → Actions → New repository secret** 里加：
+脚本会从 `~/Documents/autopass-signing-backup/` 读密钥，自动写入这 4 个 Secret：
 
 | Secret 名 | 值 |
 |---|---|
-| `KEYSTORE_BASE64` | 见下面命令的输出 |
+| `KEYSTORE_BASE64` | `autopass.jks` 的 base64（脚本自动算） |
 | `KEYSTORE_PASSWORD` | `autopass` |
 | `KEY_ALIAS` | `autopass` |
 | `KEY_PASSWORD` | `autopass` |
 
-生成 `KEYSTORE_BASE64`（macOS）：
-
-```bash
-base64 -i ~/Documents/autopass-signing-backup/autopass.jks | pbcopy
-```
-
 > 密钥本体**不要**提交到 GitHub。仓库的 `.gitignore` 已经挡掉了 `*.jks` 和 `keystore.properties`。
+>
+> 不用脚本的话，在仓库 **Settings → Secrets and variables → Actions → New repository secret**
+> 里手动加同样这 4 个，`KEYSTORE_BASE64` 用
+> `base64 -i ~/Documents/autopass-signing-backup/autopass.jks | pbcopy` 生成。
 
 ---
 
@@ -65,9 +63,10 @@ GitHub Actions 页面能看到构建日志；Release 页面能下载 `autopass-0
 
 ### 验证自动更新闭环
 
-1. 用**旧版本**的 App（已安装的用户）
-2. 打开悬浮层 → 设置 → 更新 → 点「检查更新」
-3. 应显示新版本号，点按钮下载 → 完成后点「安装」→ 唤起系统安装器
+1. 装**旧版本**的 App（模拟器或真机）
+2. 打开 AutoPass → 点「检查」（启动页底部那一行）
+   - 或：悬浮面板 → ⚙ 设置 → 「检查更新」
+3. 应显示新版本号 → 点「下载」→ 完成后点「安装」→ 唤起系统安装器
 
 ---
 
@@ -75,9 +74,9 @@ GitHub Actions 页面能看到构建日志；Release 页面能下载 `autopass-0
 
 - tag 必须是 `vX.Y.Z` 三段，否则 CI 直接报错退出
 - `versionCode = X*10000 + Y*100 + Z`，必须**单调递增**
-  - v0.2.0 → 200
-  - v0.2.1 → 201
-  - v0.3.0 → 300
+  - v0.3.0 → 300（首个对外发布版）
+  - v0.3.1 → 301
+  - v0.4.0 → 400
 - App 内版本与 release 版本必须一致，所以版本号以 tag 为准，CI 会覆盖 `build.gradle.kts`
 
 ---
@@ -88,15 +87,32 @@ GitHub Actions 页面能看到构建日志；Release 页面能下载 `autopass-0
 - 备份：`~/Documents/autopass-signing-backup/`（含 README 与 SHA-256 校验和）
 - **丢了密钥 = 已安装的 App 永远装不上新版本**，只能卸载重装，用户的无障碍配置和流程数据全丢
 - 换机器时先复制备份，再 `git push` 打 tag
+- 本地 `assembleRelease` 与 CI 出的包用的是**同一把密钥**，签名一致，可以互相覆盖升级
 
 ---
 
-## 五、出问题怎么办
+## 五、CI 用到的 Android SDK
+
+两个工作流都不用 `android-actions/setup-android`（那个 action 因 cmdline-tools 下载地址变动
+经常失败），而是直接用 GitHub runner 预装的 `$ANDROID_HOME`，只补装：
+
+```
+platforms;android-35   build-tools;35.0.0
+```
+
+本地要求：compileSdk 35 + JDK 17+。
+
+---
+
+## 六、出问题怎么办
 
 | 现象 | 处理 |
 |---|---|
-| CI 报 `缺少 Secret KEYSTORE_BASE64` | Secret 没配或名字拼错，回到第二节第 2 步 |
+| CI 报 `缺少 Secret KEYSTORE_BASE64` | Secret 没配或名字拼错，回第一节 |
+| CI 报 `找不到 sdkmanager` | runner 镜像异常，重新跑一次；或改用自托管 runner |
 | CI 报 `APK 签名校验失败` | `keystore.properties` 里的密码与密钥不匹配，用备份里的那份 |
 | App 里「检查更新」报网络错误 | GitHub API 限流或设备没网；点一次即可，失败不缓存 |
+| App 里显示「仓库里还没有发布正式版本」 | 仓库有但还没发 release，或最新的是草稿/预发布 |
+| App 里显示「找不到 GitHub 仓库」 | 仓库名写错，或仓库不是公开仓库 |
 | App 里显示已是最新但实际有新版本 | tag 版本号没大于当前版本号，或 release 里没有 `.apk` 资产 |
 | 装 APK 提示「未签名」或「签名不一致」 | 用了另一把密钥打包，必须用备份里的那把 |

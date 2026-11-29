@@ -50,7 +50,7 @@
 
 ## 自动更新
 
-App 内点「检查更新」，会去读仓库的 latest release：
+App 内点「检查更新」，会去读仓库的 release 列表：
 
 - 有新版本 → 显示版本号，点按钮下载 APK，装好后点「安装」唤起系统安装器
 - 已是最新 → 直接告诉你当前版本
@@ -60,7 +60,12 @@ App 内点「检查更新」，会去读仓库的 latest release：
 版本号以 git tag 为准（`vX.Y.Z`），CI 会自动写回 `build.gradle.kts`，所以 App 内版本
 和 release 版本永远不会对不上。
 
-发版流程见 [docs/RELEASING.md](docs/RELEASING.md)。
+发版流程见 [docs/RELEASING.md](docs/RELEASING.md)。配置签名 Secret 可一键完成：
+
+```bash
+gh auth login                        # 只需一次
+./scripts/setup-github-secrets.sh    # 把签名密钥写进仓库 Actions Secret
+```
 
 ## 构建
 

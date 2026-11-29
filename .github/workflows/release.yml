@@ -60,7 +60,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "::error::缺少 Secret KEYSTORE_BASE64，无法签名。见 docs/RELEASING.md"
+            echo "::error::缺少 Secret KEYSTORE_BASE64，无法签名。请先执行 ./scripts/setup-github-secrets.sh（见 docs/RELEASING.md）"
             exit 1
           fi
           mkdir -p keystore
@@ -80,29 +80,30 @@ jobs:
         id: version
         run: |
           set -euo pipefail
-          TAG="${{ github.event.inputs.tag || github.ref_name }}"
-          TAG="${TAG#v}"
-          case "$TAG" in
+          RAW="${{ github.event.inputs.tag || github.ref_name }}"
+          VER="${RAW#v}"
+          case "$VER" in
             *.*.*) ;;
-            *) echo "::error::版本号必须是 vX.Y.Z 三段格式，当前为 $TAG"; exit 1 ;;
+            *) echo "::error::版本号必须是 vX.Y.Z 三段格式，当前为 $RAW"; exit 1 ;;
           esac
-          MAJOR="${TAG%%.*}"
-          REST="${TAG#*.}"
+          MAJOR="${VER%%.*}"
+          REST="${VER#*.}"
           MINOR="${REST%%.*}"
           PATCH="${REST#*.}"
           CODE=$(( MAJOR * 10000 + MINOR * 100 + PATCH ))
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VER" >> "$GITHUB_OUTPUT"
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
-          echo "构建版本 $TAG（versionCode $CODE）"
+          echo "构建版本 v$VER（versionCode $CODE）"
 
       - name: 写入 versionName / versionCode
         env:
-          TAG: ${{ steps.version.outputs.tag }}
+          VER: ${{ steps.version.outputs.version }}
           CODE: ${{ steps.version.outputs.code }}
         run: |
           set -euo pipefail
           sed -i.bak "s/^\( *\)versionCode = .*/\1versionCode = $CODE/" app/build.gradle.kts
-          sed -i.bak "s/^\( *\)versionName = .*/\1versionName = \"$TAG\"/" app/build.gradle.kts
+          sed -i.bak "s/^\( *\)versionName = .*/\1versionName = \"$VER\"/" app/build.gradle.kts
           rm -f app/build.gradle.kts.bak
           grep -n "versionCode\|versionName =" app/build.gradle.kts | head -3
 
@@ -113,7 +114,7 @@ jobs:
         id: apk
         run: |
           set -euo pipefail
-          VERSION="${{ steps.version.outputs.tag }}"
+          VERSION="${{ steps.version.outputs.version }}"
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk "dist/autopass-$VERSION.apk"
           echo "path=dist/autopass-$VERSION.apk" >> "$GITHUB_OUTPUT"
