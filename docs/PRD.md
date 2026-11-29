@@ -575,7 +575,7 @@ app/
 | F8 权限引导 | 启动页两行权限状态（已就绪 / 「去开启」）+ 悬浮层顶栏的权限缺失琥珀警示块 + **独立的权限中心面板**（5 项权限，每项一键跳转到对应系统页面 + 就绪度进度条） | ✅（v0.2.0：新增独立权限中心，不再把权限挤在设置页底部） |
 | F9 数据隐私 | 无广告 SDK、无埋点、数据仅落本地；仅用户主动点「检查更新」时联网一次读 GitHub release | ✅（v0.2.0 增加手动检查更新，联网范围收敛到一次 release 查询） |
 | **F10 悬浮层主界面** | **v0.2.0 交互模型（悬浮态为主）**：App 前台 = 极简启动页（标识 + 两行权限状态 + 「显示悬浮面板」按钮）；退后台后由**一个悬浮窗**接管，**左对齐、垂直居中**：简化条（52dp，**零文字**，4 个图标 = 执行 / 停止 / 标记显隐 / 展开）+ 全功能页（236dp，≤ 屏宽 2/3，列表 / 行内菜单 / 编辑器 / 步骤参数 / 运行历史 / 设置 / 权限 / 删除确认，整块替换）+ 录制条（48dp）+ 准星取点面板（200dp，底部居中）。全功能页内的弹层一律「整块替换」或行内展开（悬浮层无 window token，任何 Dialog 都会崩） | ✅（v0.2.0 重构：删掉 4 个全屏界面，−1375 行；固定深浅双主题，关掉 Android 12+ 动态取色） |
-| **F11 检查更新** | 读 GitHub `releases` 列表接口取第一个正式版（跳过草稿/预发布），比对版本号后下载 `.apk` 资产，用 FileProvider 唤起系统安装器。入口在启动页与设置面板；状态机：`Idle / Checking / Available / UpToDate / Failed / Downloading / ReadyToInstall` | ✅（v0.2.0 开发、v0.3.0 首发；只用 HttpURLConnection + kotlinx.serialization，未引入网络库；联网仅发生在用户主动点击时） |
+| **F11 检查更新** | 读 GitHub `releases` 列表接口取第一个正式版（跳过草稿/预发布），比对版本号后下载 `.apk` 资产，用 FileProvider 唤起系统安装器。入口在启动页与设置面板；状态机：`Idle / Checking / Available / UpToDate / Failed / Downloading / ReadyToInstall / NeedsInstallPermission`。Android 8+ 首次安装需要用户授权「安装未知应用」，缺权限时单独建模成 `NeedsInstallPermission`：状态文案改成「请先允许「安装未知应用」，再回来安装」、按钮改成「去授权」，而不是静默跳到系统设置页；用户授权完返回时按 `ON_START / ON_RESUME` 重新读权限，按钮自动变回「安装」 | ✅（v0.2.0 开发、v0.3.0 首发；v0.3.2 补权限引导、v0.3.3 修授权后按钮不刷新的问题；只用 HttpURLConnection + kotlinx.serialization，未引入网络库；联网仅发生在用户主动点击时） |
 | 附加：单点连点器 | 首页新建流程 →「单点连点器」，生成 100 次 / 100ms 间隔的 TAP 流程 | ✅ |
 | 附加：外部触发 | `am start --es autopass_run_flow <id>`（Tasker / adb / 快捷方式） | ✅ |
 | 附加：权限跳转 | `util/Permissions.kt` 统一封装无障碍列表页 / 悬浮窗开关页 / 应用详情页 / 电池优化弹窗 / 通知设置页；通知权限在首次运行时申请一次 | ✅ |
