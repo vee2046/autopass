@@ -1,6 +1,5 @@
 package com.autopass.app.ui
 
-import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,7 +24,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,7 +31,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,8 +58,6 @@ fun LauncherScreen(
     onShowFloating: () -> Unit
 ) {
     val c = AppColors.current
-    val context = LocalContext.current
-    val version = remember(context) { readVersionName(context) }
 
     Box(
         modifier = Modifier
@@ -142,10 +137,17 @@ fun LauncherScreen(
                 )
             }
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(20.dp))
+
+            /* —— 检查更新 —— */
+            Box(modifier = Modifier.width(240.dp)) {
+                UpdateRow()
+            }
+
+            Spacer(Modifier.height(12.dp))
 
             Text(
-                if (version.isBlank()) "数据仅存本机" else "v$version · 数据仅存本机",
+                "数据仅存本机 · 仅在检查更新时联网",
                 fontSize = 11.sp,
                 lineHeight = 16.sp,
                 color = c.text3
@@ -252,13 +254,3 @@ private fun LauncherPermissionRow(
         }
     }
 }
-
-/** 版本号取自包信息（避免和 build.gradle 里的 versionName 走偏），debug 后缀（-debug）不显示 */
-private fun readVersionName(context: Context): String =
-    runCatching {
-        context.packageManager
-            .getPackageInfo(context.packageName, 0)
-            .versionName
-            ?.substringBefore('-')
-            .orEmpty()
-    }.getOrDefault("")

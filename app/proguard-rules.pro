@@ -1,3 +1,4 @@
 -keep class com.autopass.app.model.** { *; }
+-keep class com.autopass.app.update.** { *; }
 -keepattributes *Annotation*, InnerClasses
 -dontwarn kotlinx.serialization.**

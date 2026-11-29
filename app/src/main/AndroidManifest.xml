@@ -10,6 +10,14 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
+    <!--
+      仅用于「检查更新」：读取 GitHub Releases 的最新版本信息 + 下载新版 APK。
+      App 平时不做任何网络请求，只有用户主动点「检查更新」时才会联网一次。
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 8+ 安装下载好的 APK 需要用户授权「安装未知应用」 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <!-- 声明可启动的应用（用于"启动应用"步骤），避免使用 QUERY_ALL_PACKAGES -->
     <queries>
         <intent>
@@ -67,6 +75,17 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="automation_floating_overlay" />
         </service>
+
+        <!-- 更新包安装：用 FileProvider 把下载好的 APK 以 content:// 交给系统安装器 -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/provider_paths" />
+        </provider>
 
     </application>
 

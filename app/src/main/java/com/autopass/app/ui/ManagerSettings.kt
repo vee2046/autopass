@@ -326,10 +326,16 @@ fun ManagerSettings(
                 DataAction("导入流程", onImport)
                 DataAction("清空运行记录", onClearRuns, danger = true)
 
+                Hairline()
+
+                // —— 更新 ——
+                SectionLabel("更新")
+                UpdateRow()
+
                 Spacer(Modifier.height(8.dp))
 
                 Text(
-                    "数据仅保存在本机，AutoPass 不申请联网权限",
+                    "数据仅保存在本机；仅在点「检查更新」时联网一次",
                     fontSize = 11.sp,
                     color = c.text3
                 )

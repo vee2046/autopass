@@ -1,0 +1,137 @@
+name: Release
+
+# 打 tag（vX.Y.Z）触发：构建 release APK 并创建 GitHub Release。
+# App 内「检查更新」读的正是本仓库的 latest release，所以 tag 名必须以 v 开头且带三段版本号。
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '版本号，例如 v0.2.1（不带 v 会自动补）'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: 构建并发布
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 准备 JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: 准备 Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: 准备 Gradle
+        uses: gradle/actions/setup-gradle@v3
+
+      # ---------------------------------------------------------------------
+      # 签名：把 GitHub Secret 里的 keystore 还原成本地文件
+      # 仓库里永远不放 .jks，也不放 keystore.properties
+      # ---------------------------------------------------------------------
+      - name: 还原签名密钥
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::缺少 Secret KEYSTORE_BASE64，无法签名。见 docs/RELEASING.md"
+            exit 1
+          fi
+          mkdir -p keystore
+          echo "$KEYSTORE_BASE64" | base64 -d > keystore/autopass.jks
+          cat > keystore.properties <<EOF
+          storeFile=keystore/autopass.jks
+          storePassword=$KEYSTORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          EOF
+
+      # ---------------------------------------------------------------------
+      # 版本号：以 tag 为准写回 build.gradle.kts
+      # App 内版本与 Release 版本必须一致，否则「检查更新」会误判
+      # ---------------------------------------------------------------------
+      - name: 同步版本号
+        id: version
+        run: |
+          set -euo pipefail
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          TAG="${TAG#v}"
+          case "$TAG" in
+            *.*.*) ;;
+            *) echo "::error::版本号必须是 vX.Y.Z 三段格式，当前为 $TAG"; exit 1 ;;
+          esac
+          MAJOR="${TAG%%.*}"
+          REST="${TAG#*.}"
+          MINOR="${REST%%.*}"
+          PATCH="${REST#*.}"
+          CODE=$(( MAJOR * 10000 + MINOR * 100 + PATCH ))
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "构建版本 $TAG（versionCode $CODE）"
+
+      - name: 写入 versionName / versionCode
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          CODE: ${{ steps.version.outputs.code }}
+        run: |
+          set -euo pipefail
+          sed -i.bak "s/^\( *\)versionCode = .*/\1versionCode = $CODE/" app/build.gradle.kts
+          sed -i.bak "s/^\( *\)versionName = .*/\1versionName = \"$TAG\"/" app/build.gradle.kts
+          rm -f app/build.gradle.kts.bak
+          grep -n "versionCode\|versionName =" app/build.gradle.kts | head -3
+
+      - name: 构建 release APK
+        run: ./gradlew :app:assembleRelease --stacktrace
+
+      - name: 重命名 APK
+        id: apk
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.version.outputs.tag }}"
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/autopass-$VERSION.apk"
+          echo "path=dist/autopass-$VERSION.apk" >> "$GITHUB_OUTPUT"
+          ls -la dist/
+
+      - name: 校验 APK 已签名
+        run: |
+          set -euo pipefail
+          # 用 apksigner 确认签名存在，否则用户装上去会提示「未签名，无法安装」
+          $ANDROID_HOME/build-tools/35.0.0/apksigner verify --print-certs \
+            "${{ steps.apk.outputs.path }}" || {
+            echo "::error::APK 签名校验失败"; exit 1; }
+
+      - name: 创建 GitHub Release
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # 已存在同名 release 就更新资产，不重复创建
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${{ steps.apk.outputs.path }}" --clobber
+          else
+            gh release create "$TAG" "${{ steps.apk.outputs.path }}" \
+              --title "AutoPass $TAG" \
+              --generate-notes
+          fi
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: autopass-apk
+          path: ${{ steps.apk.outputs.path }}

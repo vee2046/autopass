@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  FileProvider 路径：只暴露更新包所在的目录。
+  AutoPass 的流程 / 记录 / 截图都在应用私有目录里，不在这里，因此不会被其他 App 读到。
+-->
+<paths>
+    <files-path
+        name="updates"
+        path="updates/" />
+</paths>
