@@ -9,7 +9,6 @@ import android.view.WindowManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.setViewTreeLifecycleOwner
@@ -142,7 +141,7 @@ class FloatingManager(
             // ① 设计稿里运行态的控制面就是窄条（screen 02）；
             // ② 悬浮面板会挡住自动点击 —— 无障碍注入的是屏幕绝对坐标，
             //    最上层可触摸窗口是悬浮面板，全功能页 236dp 宽时目标 App 收不到点击，
-            //    窄条只有 52dp，遮挡面积最小。
+            //    窄条只有 47dp，遮挡面积最小。
             if (s == RunState.RUNNING && prev != RunState.RUNNING &&
                 editingId == null &&
                 !showRuns && !showSettings && !showPermissions
@@ -167,16 +166,10 @@ class FloatingManager(
             A11yService.runningFlowId.collect { id -> if (id != null) currentFlowId = id }
         }
 
-        // 进入编辑页自动停止正在执行的流程：编辑数据与运行副本隔离，
-        // 一旦进入编辑态运行必须终止（runState IDLE → 简化条/面板状态同步回落）。
-        // snapshotFlow 覆盖所有 editingId 赋值入口（编辑 / 新建 / 录制并流程）。
-        scope.launch {
-            snapshotFlow { editingId }.collect { id ->
-                if (id != null && A11yService.runState.value != RunState.IDLE) {
-                    A11yService.instance?.stopRun()
-                }
-            }
-        }
+        // 注意：这里**不再**「进入编辑页就自动停止正在跑的流程」。
+        // 运行用的是 A11yService 里那份运行副本，编辑改的是 store 里那份，
+        // 两者本来就隔离 —— 编辑不会影响正在跑的这一轮，
+        // 没有必要为了编辑把用户的任务打断（那才是真正的「自动停止」）。
 
         // 👁 指针显隐单一数据源是 settings.showStepMarkerFlow：
         // 悬浮条 👁 和主界面「设置」里改的是同一个值，这里只做镜像，永远一致。
@@ -411,7 +404,8 @@ class FloatingManager(
                                 requestNumber(flowId, stepId, field, value, min, max)
                             },
                             onCrosshair = { openCrosshair() },
-                            onRecord = { toggleRecord() }
+                            onRecord = { toggleRecord() },
+                            runningHint = running && currentFlowId == editingFlow.id
                         )
 
                         // 默认简化条：窄胶囊，零文字，只有 4 个图标按钮。

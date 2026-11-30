@@ -49,7 +49,7 @@ import com.autopass.app.ui.theme.BlockShape
 enum class FloatingBarState { IDLE, RUNNING, PAUSED }
 
 /**
- * 简化版悬浮条 —— 52 × 184 的窄胶囊，**内部零文字、零字符**，只有 4 个图标按钮：
+ * 简化版悬浮条 —— 47 × 166 的窄胶囊，**内部零文字、零字符**，只有 4 个图标按钮：
  *
  * 1. 执行 / 暂停（同一个按钮换图标与颜色）
  * 2. 停止
@@ -62,6 +62,10 @@ enum class FloatingBarState { IDLE, RUNNING, PAUSED }
  * - 暂停：琥珀色填充（蓝 = 引擎在跑，琥珀 = 进度被冻住）
  *
  * 没有这层区分的话，暂停态的 ▶ 和空闲态的 ▶ 长得一模一样，用户分不出来。
+ *
+ * 尺寸：整体比初版（52 × 184）缩小 10%，4 个按钮各 44 → 40dp、图标 24 → 22dp。
+ * 代价是触控区从 44dp 降到 40dp —— 悬浮条压在别人的 App 上，
+ * 省下来的那几 dp 屏幕比 4dp 触控余量值钱。
  */
 @Composable
 fun FloatingRunBar(
@@ -80,8 +84,8 @@ fun FloatingRunBar(
 
     Box(
         Modifier
-            .width(52.dp)
-            .height(184.dp)
+            .width(47.dp)
+            .height(166.dp)
             .clip(BarShape)
             .background(c.glassBg)
             .border(1.dp, c.glassBorder, BarShape)
@@ -96,7 +100,7 @@ fun FloatingRunBar(
                 .padding(start = 2.dp)
                 .width(3.dp)
                 .fillMaxHeight()
-                .padding(vertical = 20.dp)
+                .padding(vertical = 17.dp)
         ) {
             Box(
                 Modifier
@@ -126,54 +130,54 @@ fun FloatingRunBar(
         Column(
             Modifier
                 .align(Alignment.Center)
-                .padding(4.dp),
+                .padding(3.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // ① 执行 / 暂停
             IconButton(
                 onClick = onRunOrPause,
-                modifier = Modifier.size(44.dp)
+                modifier = Modifier.size(40.dp)
             ) {
                 Icon(
                     imageVector = if (running) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                     contentDescription = if (running) "暂停" else if (paused) "继续" else "运行",
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(22.dp),
                     tint = if (paused) c.pause else c.brand
                 )
             }
             // ② 停止
             IconButton(
                 onClick = onStop,
-                modifier = Modifier.size(44.dp)
+                modifier = Modifier.size(40.dp)
             ) {
                 Icon(
                     imageVector = Icons.Filled.Stop,
                     contentDescription = "停止",
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(22.dp),
                     tint = if (running || paused) c.danger else c.text3.copy(alpha = 0.72f)
                 )
             }
             // ③ 准星标记显隐
             IconButton(
                 onClick = onTogglePointer,
-                modifier = Modifier.size(44.dp)
+                modifier = Modifier.size(40.dp)
             ) {
                 Icon(
                     imageVector = if (pointerOn) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
                     contentDescription = if (pointerOn) "隐藏点击位置标记" else "显示点击位置标记",
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(20.dp),
                     tint = c.crosshair
                 )
             }
             // ④ 切换到全功能页
             IconButton(
                 onClick = onSwitchFull,
-                modifier = Modifier.size(44.dp)
+                modifier = Modifier.size(40.dp)
             ) {
                 Icon(
                     imageVector = Icons.Filled.OpenInFull,
                     contentDescription = "切换到全功能面板",
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(20.dp),
                     tint = c.text2
                 )
             }

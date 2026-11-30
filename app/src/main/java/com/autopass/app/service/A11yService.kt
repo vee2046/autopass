@@ -93,6 +93,13 @@ class A11yService : AccessibilityService() {
     @Volatile
     private var pauseStartedAt = 0L
 
+    /**
+     * 本次运行是不是被用户手动停掉的。
+     * 用来区分「已手动停止」和「无障碍服务被回收导致的中断」—— 后者用户根本没点过。
+     */
+    @Volatile
+    private var manualStop = false
+
     /** 录制器：全屏触摸层 */
     private var recorder: TouchRecorder? = null
 
@@ -197,6 +204,7 @@ class A11yService : AccessibilityService() {
         runningFlowId.value = flow.id
         pausedTotalMs = 0L
         pauseStartedAt = 0L
+        manualStop = false
         Log.i(TAG, "开始运行流程：${flow.name}（${flow.steps.size} 步）")
         runJob = scope.launch {
             // 进度时间独立心跳：每 500ms 重发一次 progress（重算运行时长），
@@ -228,6 +236,7 @@ class A11yService : AccessibilityService() {
     }
 
     fun stopRun() {
+        manualStop = true
         runJob?.cancel()
         runJob = null
         runningFlow = null
@@ -238,7 +247,14 @@ class A11yService : AccessibilityService() {
         showRunningNotification(null)
     }
 
+    /**
+     * 暂停 / 继续。
+     *
+     * 空闲时直接返回：没有正在跑的任务时不应该把状态改成「已暂停」——
+     * 那样悬浮条会显示一个琥珀色的暂停态，但底下根本没有任务在跑。
+     */
     fun togglePause() {
+        if (runState.value == RunState.IDLE) return
         if (runState.value == RunState.PAUSED) {
             // 恢复：把这段暂停时长计入累计暂停，运行时长保持连续不跳变
             if (pauseStartedAt > 0L) {
@@ -270,6 +286,12 @@ class A11yService : AccessibilityService() {
         var error = ""
         var loopIndex = 0
 
+        // 失败的步骤：记下来，等流程跑完统一汇总。
+        // 单步失败**不终止整个流程** —— 自动化的价值在于「一次跑完」，
+        // 某一步手抖失败就把后面几十步全丢掉，用户得从头再来一遍。
+        // 失败信息最后写进运行记录，失败的步骤本身也会单独标红。
+        val failedSteps = ArrayList<Pair<Int, String>>()
+
         runState.value = RunState.RUNNING
         val maxLoops = when (flow.loopMode) {
             LoopMode.ONCE -> 1
@@ -279,7 +301,7 @@ class A11yService : AccessibilityService() {
         showRunningNotification(flow.name)
 
         try {
-            loop@ while (loopIndex < maxLoops) {
+            while (loopIndex < maxLoops) {
                 loopIndex++
                 for (idx in flow.steps.indices) {
                     // 每次都从可变副本取最新步骤：暂停时拖准星改的坐标恢复执行立即生效
@@ -321,9 +343,10 @@ class A11yService : AccessibilityService() {
                         error = err
                     )
                     if (result == StepResult.FAILED) {
+                        // 记下失败但继续往下跑：后面还有步骤要执行。
                         status = RunStatus.FAILED
-                        error = "第 ${idx + 1} 步（${step.type.label}）失败：$err"
-                        break@loop
+                        failedSteps += (idx + 1) to "${step.type.label}：$err"
+                        Log.w(TAG, "第 ${idx + 1} 步失败：$err（继续执行后续步骤）")
                     }
                 }
                 if (loopIndex < maxLoops && flow.loopIntervalMs > 0) {
@@ -332,7 +355,15 @@ class A11yService : AccessibilityService() {
             }
         } catch (ce: CancellationException) {
             status = RunStatus.STOPPED
-            error = "已手动停止"
+            // 区分两种停止：用户点的「停止」和无障碍服务被系统回收导致的中断。
+            // 之前一律写「已手动停止」，服务被回收时用户会莫名其妙 —— 他根本没点。
+            error = if (manualStop) "已手动停止" else "无障碍服务中断，运行已停止"
+        }
+
+        // 失败步骤汇总：整个流程跑完后一次性写进运行记录
+        if (failedSteps.isNotEmpty()) {
+            val detail = failedSteps.joinToString("；") { "第 ${it.first} 步（${it.second}）失败" }
+            error = if (error.isBlank()) detail else "$error；$detail"
         }
 
         val endedAt = System.currentTimeMillis()

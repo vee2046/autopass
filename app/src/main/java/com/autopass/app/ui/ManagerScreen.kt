@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -456,7 +457,9 @@ fun ManagerEditor(
     onNumberRequest: (flowId: String, stepId: String?, field: String, value: Long, min: Long, max: Long) -> Unit =
         { _, _, _, _, _, _ -> },
     onCrosshair: () -> Unit = {},
-    onRecord: () -> Unit = {}
+    onRecord: () -> Unit = {},
+    /** 正在编辑的流程恰好是当前在跑的流程：提示一句「编辑不影响这一轮」 */
+    runningHint: Boolean = false
 ) {
     val c = AppColors.current
     var local by remember(flow.id) { mutableStateOf(flow) }
@@ -510,6 +513,31 @@ fun ManagerEditor(
                         contentDescription = "保存",
                         tint = c.brand
                     )
+                }
+            }
+
+            /* ---------------- 运行中提示 ---------------- */
+            if (runningHint) {
+                item {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, end = 10.dp, top = 2.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Outlined.Info,
+                            contentDescription = null,
+                            modifier = Modifier.size(13.dp),
+                            tint = c.pause
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            "该流程正在运行，编辑不影响这一轮",
+                            fontSize = 11.sp,
+                            color = c.text3
+                        )
+                    }
                 }
             }
 
