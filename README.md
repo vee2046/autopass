@@ -1,5 +1,12 @@
 # AutoPass
 
+[![Release](https://img.shields.io/github/v/release/vee2046/autopass?display_name=%E6%9C%80%E6%96%B0%E7%89%88&color=4C8DFF)](https://github.com/vee2046/autopass/releases/latest)
+
+**下载最新版 → [github.com/vee2046/autopass/releases/latest](https://github.com/vee2046/autopass/releases/latest)**
+
+APK 约 1 MB · Android 8.0+ · 装完需手动开启「无障碍」和「悬浮窗」两个权限
+（App 启动页有「去开启」按钮，点一下直达系统对应页面）
+
 一个自用的 Android 自动点击 / 自动滑动工具。核心是**可视化编排自动操作流程**：
 
 - 录制：在目标应用里正常操作，AutoPass 记录下点击 / 滑动
@@ -297,4 +304,4 @@ app/src/main/java/com/autopass/app/
 
 ## License
 
-GPL-3.0
+[MIT](LICENSE) © 2026 vee2046
