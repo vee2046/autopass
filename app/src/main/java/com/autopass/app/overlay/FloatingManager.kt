@@ -141,7 +141,7 @@ class FloatingManager(
             // ① 设计稿里运行态的控制面就是窄条（screen 02）；
             // ② 悬浮面板会挡住自动点击 —— 无障碍注入的是屏幕绝对坐标，
             //    最上层可触摸窗口是悬浮面板，全功能页 236dp 宽时目标 App 收不到点击，
-            //    窄条只有 47dp，遮挡面积最小。
+            //    窄条只有 34dp，遮挡面积最小。
             if (s == RunState.RUNNING && prev != RunState.RUNNING &&
                 editingId == null &&
                 !showRuns && !showSettings && !showPermissions

@@ -49,7 +49,7 @@ import com.autopass.app.ui.theme.BlockShape
 enum class FloatingBarState { IDLE, RUNNING, PAUSED }
 
 /**
- * 简化版悬浮条 —— 47 × 166 的窄胶囊，**内部零文字、零字符**，只有 4 个图标按钮：
+ * 简化版悬浮条 —— 34 × 126 的窄胶囊，**内部零文字、零字符**，只有 4 个图标按钮：
  *
  * 1. 执行 / 暂停（同一个按钮换图标与颜色）
  * 2. 停止
@@ -63,9 +63,15 @@ enum class FloatingBarState { IDLE, RUNNING, PAUSED }
  *
  * 没有这层区分的话，暂停态的 ▶ 和空闲态的 ▶ 长得一模一样，用户分不出来。
  *
- * 尺寸：整体比初版（52 × 184）缩小 10%，4 个按钮各 44 → 40dp、图标 24 → 22dp。
- * 代价是触控区从 44dp 降到 40dp —— 悬浮条压在别人的 App 上，
- * 省下来的那几 dp 屏幕比 4dp 触控余量值钱。
+ * 尺寸演进：52 × 184（初版）→ 47 × 166（v0.3.4，缩 10%）→ **34 × 126**（v0.3.5）。
+ * 这一版按「边距压到最小 + 按钮垂直间距减半」重排：
+ * - 外框四周只留 1dp 边距；
+ * - 按钮 40 → 30dp、图标统一 20dp，图标之间的视觉间隙 18 → 10dp（约减半）；
+ * - 按钮之间额外只留 1dp。
+ *
+ * 代价是触控区从 44dp 一路降到 30dp —— 悬浮条压在别人的 App 上，
+ * 省下来的那几十 dp 屏幕比触控余量值钱。进度线因此缩到 3dp 并让出内缘，
+ * 免得跟按钮叠在一起。
  */
 @Composable
 fun FloatingRunBar(
@@ -84,8 +90,8 @@ fun FloatingRunBar(
 
     Box(
         Modifier
-            .width(47.dp)
-            .height(166.dp)
+            .width(34.dp)
+            .height(126.dp)
             .clip(BarShape)
             .background(c.glassBg)
             .border(1.dp, c.glassBorder, BarShape)
@@ -97,10 +103,10 @@ fun FloatingRunBar(
         Box(
             Modifier
                 .align(Alignment.CenterStart)
-                .padding(start = 2.dp)
+                .padding(start = 1.5.dp)
                 .width(3.dp)
                 .fillMaxHeight()
-                .padding(vertical = 17.dp)
+                .padding(vertical = 12.dp)
         ) {
             Box(
                 Modifier
@@ -126,41 +132,42 @@ fun FloatingRunBar(
             }
         }
 
-        // 4 个按钮竖排
+        // 4 个按钮竖排：按钮之间只留 1dp，图标统一 20dp
         Column(
             Modifier
                 .align(Alignment.Center)
-                .padding(3.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(horizontal = 1.dp, vertical = 1.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(1.dp)
         ) {
             // ① 执行 / 暂停
             IconButton(
                 onClick = onRunOrPause,
-                modifier = Modifier.size(40.dp)
+                modifier = Modifier.size(30.dp)
             ) {
                 Icon(
                     imageVector = if (running) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                     contentDescription = if (running) "暂停" else if (paused) "继续" else "运行",
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(20.dp),
                     tint = if (paused) c.pause else c.brand
                 )
             }
             // ② 停止
             IconButton(
                 onClick = onStop,
-                modifier = Modifier.size(40.dp)
+                modifier = Modifier.size(30.dp)
             ) {
                 Icon(
                     imageVector = Icons.Filled.Stop,
                     contentDescription = "停止",
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(20.dp),
                     tint = if (running || paused) c.danger else c.text3.copy(alpha = 0.72f)
                 )
             }
             // ③ 准星标记显隐
             IconButton(
                 onClick = onTogglePointer,
-                modifier = Modifier.size(40.dp)
+                modifier = Modifier.size(30.dp)
             ) {
                 Icon(
                     imageVector = if (pointerOn) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
@@ -172,7 +179,7 @@ fun FloatingRunBar(
             // ④ 切换到全功能页
             IconButton(
                 onClick = onSwitchFull,
-                modifier = Modifier.size(40.dp)
+                modifier = Modifier.size(30.dp)
             ) {
                 Icon(
                     imageVector = Icons.Filled.OpenInFull,
