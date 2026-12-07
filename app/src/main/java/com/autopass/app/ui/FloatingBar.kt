@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.OpenInFull
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Visibility
@@ -49,12 +48,18 @@ import com.autopass.app.ui.theme.BlockShape
 enum class FloatingBarState { IDLE, RUNNING, PAUSED }
 
 /**
- * 简化版悬浮条 —— 34 × 126 的窄胶囊，**内部零文字、零字符**，只有 4 个图标按钮：
+ * 简化版悬浮条 —— 34 × 94 的窄胶囊，**内部零文字、零字符**，只有 3 个图标按钮：
  *
- * 1. 执行 / 暂停（同一个按钮换图标与颜色）
- * 2. 停止
- * 3. 准星（运行时显示点击位置的标记开关）
- * 4. 切换到全功能页
+ * 1. **运行 / 停止（两态按钮）**
+ *    - 空闲：▶ 品牌蓝，点击 = 运行当前流程
+ *    - 运行中：⏹ 危险红，点击 = 停止
+ *    - 暂停中：▶ 琥珀色，点击 = 继续
+ * 2. 准星（运行时显示点击位置的标记开关）
+ * 3. 切换到全功能页
+ *
+ * 原来「运行/暂停」和「停止」是两个按钮，现在合成一个两态按钮：
+ * 悬浮条压在别人的 App 上，挡住的每一 dp 都是别人的屏幕，能省一个按钮就省一个。
+ * 暂停 / 继续在全功能面板的状态行里仍然保留，窄条只留最高频的「跑起来 / 停下来」。
  *
  * 左侧内缘有一条 3dp 竖向进度线：
  * - 空闲：没有轨道
@@ -63,11 +68,8 @@ enum class FloatingBarState { IDLE, RUNNING, PAUSED }
  *
  * 没有这层区分的话，暂停态的 ▶ 和空闲态的 ▶ 长得一模一样，用户分不出来。
  *
- * 尺寸演进：52 × 184（初版）→ 47 × 166（v0.3.4，缩 10%）→ **34 × 126**（v0.3.5）。
- * 这一版按「边距压到最小 + 按钮垂直间距减半」重排：
- * - 外框四周只留 1dp 边距；
- * - 按钮 40 → 30dp、图标统一 20dp，图标之间的视觉间隙 18 → 10dp（约减半）；
- * - 按钮之间额外只留 1dp。
+ * 尺寸演进：52 × 184（初版）→ 47 × 166（v0.3.4，缩 10%）→ 34 × 126（v0.3.5，边距压到最小）
+ * → **34 × 94**（v0.3.6，4 个按钮合成 3 个，高度再降 32dp）。
  *
  * 代价是触控区从 44dp 一路降到 30dp —— 悬浮条压在别人的 App 上，
  * 省下来的那几十 dp 屏幕比触控余量值钱。进度线因此缩到 3dp 并让出内缘，
@@ -78,8 +80,7 @@ fun FloatingRunBar(
     state: FloatingBarState,
     progress: Float,
     pointerOn: Boolean,
-    onRunOrPause: () -> Unit,
-    onStop: () -> Unit,
+    onToggleRun: () -> Unit,
     onTogglePointer: () -> Unit,
     onSwitchFull: () -> Unit,
     onDrag: (Float, Float) -> Unit
@@ -91,7 +92,7 @@ fun FloatingRunBar(
     Box(
         Modifier
             .width(34.dp)
-            .height(126.dp)
+            .height(94.dp)
             .clip(BarShape)
             .background(c.glassBg)
             .border(1.dp, c.glassBorder, BarShape)
@@ -106,7 +107,7 @@ fun FloatingRunBar(
                 .padding(start = 1.5.dp)
                 .width(3.dp)
                 .fillMaxHeight()
-                .padding(vertical = 12.dp)
+                .padding(vertical = 10.dp)
         ) {
             Box(
                 Modifier
@@ -132,7 +133,7 @@ fun FloatingRunBar(
             }
         }
 
-        // 4 个按钮竖排：按钮之间只留 1dp，图标统一 20dp
+        // 3 个按钮竖排：按钮之间只留 1dp，图标统一 20dp
         Column(
             Modifier
                 .align(Alignment.Center)
@@ -140,31 +141,23 @@ fun FloatingRunBar(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(1.dp)
         ) {
-            // ① 执行 / 暂停
+            // ① 运行 / 停止（两态）
             IconButton(
-                onClick = onRunOrPause,
+                onClick = onToggleRun,
                 modifier = Modifier.size(30.dp)
             ) {
                 Icon(
-                    imageVector = if (running) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = if (running) "暂停" else if (paused) "继续" else "运行",
+                    imageVector = if (running) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                    contentDescription = if (running) "停止" else if (paused) "继续" else "运行",
                     modifier = Modifier.size(20.dp),
-                    tint = if (paused) c.pause else c.brand
+                    tint = when {
+                        running -> c.danger
+                        paused -> c.pause
+                        else -> c.brand
+                    }
                 )
             }
-            // ② 停止
-            IconButton(
-                onClick = onStop,
-                modifier = Modifier.size(30.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Stop,
-                    contentDescription = "停止",
-                    modifier = Modifier.size(20.dp),
-                    tint = if (running || paused) c.danger else c.text3.copy(alpha = 0.72f)
-                )
-            }
-            // ③ 准星标记显隐
+            // ② 准星标记显隐
             IconButton(
                 onClick = onTogglePointer,
                 modifier = Modifier.size(30.dp)
@@ -176,7 +169,7 @@ fun FloatingRunBar(
                     tint = c.crosshair
                 )
             }
-            // ④ 切换到全功能页
+            // ③ 切换到全功能页
             IconButton(
                 onClick = onSwitchFull,
                 modifier = Modifier.size(30.dp)

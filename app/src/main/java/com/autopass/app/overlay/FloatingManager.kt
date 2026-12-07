@@ -408,9 +408,10 @@ class FloatingManager(
                             runningHint = running && currentFlowId == editingFlow.id
                         )
 
-                        // 默认简化条：窄胶囊，零文字，只有 4 个图标按钮。
-                        // 状态三态：IDLE(蓝 ▶) / RUNNING(蓝 ⏸) / PAUSED(琥珀 ▶)，
-                        // 琥珀 = 进度被冻住，和空闲态区分开。
+                        // 默认简化条：窄胶囊，零文字，只有 3 个图标按钮。
+                        // ① 是**两态按钮**：空闲 ▶（运行）/ 运行中 ⏹（停止）/ 暂停中 ▶（继续）。
+                        // 状态三态：IDLE(蓝 ▶) / RUNNING(红 ⏹) / PAUSED(琥珀 ▶)，
+                        // 左内缘进度线同时用蓝 / 琥珀区分「在跑」和「冻住了」。
                         !showFullPanel -> FloatingRunBar(
                             state = when (runState) {
                                 RunState.RUNNING -> FloatingBarState.RUNNING
@@ -419,12 +420,12 @@ class FloatingManager(
                             },
                             progress = progressFraction(),
                             pointerOn = pointerOn,
-                            onRunOrPause = {
-                                if (running) A11yService.instance?.togglePause()
-                                else runCurrentFromBar()
-                            },
-                            onStop = {
-                                if (runState != RunState.IDLE) A11yService.instance?.stopRun()
+                            onToggleRun = {
+                                when (runState) {
+                                    RunState.IDLE -> runCurrentFromBar()
+                                    RunState.RUNNING -> A11yService.instance?.stopRun()
+                                    RunState.PAUSED -> A11yService.instance?.togglePause()
+                                }
                             },
                             onTogglePointer = { togglePointer() },
                             onSwitchFull = {
@@ -609,17 +610,23 @@ class FloatingManager(
             return
         }
         val wasFlowId = currentFlowId
+        // **不再自动停止正在跑的流程**。
+        // 以前这里是「先停再开」：用户只是想在全功能面板里跑另一个流程，
+        // 正在跑的那轮就被悄悄掐掉了 —— 长流程重跑等于从头再来一遍，
+        // 而且用户根本没察觉。现在改成直接拒绝 + 提示，停不停由用户决定。
+        val live = A11yService.runState.value
+        val resumingSame = live == RunState.PAUSED && wasFlowId == flow.id
+        if (live != RunState.IDLE && !resumingSame) {
+            A11yService.message.value = "已有任务正在运行，请先停止"
+            return
+        }
         currentFlowId = flow.id
         store.upsertFlow(flow)
-        when {
+        if (resumingSame) {
             // 同一流程暂停中 → 点「执行」就是继续
-            runState == RunState.PAUSED && wasFlowId == flow.id -> svc.togglePause()
-            // 已有任务在跑（重跑 / 换流程执行）→ 先停再开
-            runState != RunState.IDLE -> {
-                svc.stopRun()
-                svc.startRun(flow)
-            }
-            else -> svc.startRun(flow)
+            svc.togglePause()
+        } else {
+            svc.startRun(flow)
         }
         // runState 收集器会切到简化条并刷新可见性
     }
