@@ -410,15 +410,14 @@ class FloatingManager(
 
                         // 默认简化条：窄胶囊，零文字，只有 3 个图标按钮。
                         // ① 是**两态按钮**：空闲 ▶（运行）/ 运行中 ⏹（停止）/ 暂停中 ▶（继续）。
-                        // 状态三态：IDLE(蓝 ▶) / RUNNING(红 ⏹) / PAUSED(琥珀 ▶)，
-                        // 左内缘进度线同时用蓝 / 琥珀区分「在跑」和「冻住了」。
+                        // 状态三态：IDLE(蓝 ▶) / RUNNING(红 ⏹) / PAUSED(琥珀 ▶)。
+                        // v0.3.7 起左内缘不再有竖向进度线 —— 状态由按钮颜色表达。
                         !showFullPanel -> FloatingRunBar(
                             state = when (runState) {
                                 RunState.RUNNING -> FloatingBarState.RUNNING
                                 RunState.PAUSED -> FloatingBarState.PAUSED
                                 RunState.IDLE -> FloatingBarState.IDLE
                             },
-                            progress = progressFraction(),
                             pointerOn = pointerOn,
                             onToggleRun = {
                                 when (runState) {
@@ -669,13 +668,6 @@ class FloatingManager(
             )
         )
         A11yService.instance?.updateRunningStep(idx, updated)
-    }
-
-    /** 简化条左侧进度线的填充比例（0f..1f） */
-    private fun progressFraction(): Float {
-        val p = progress ?: return 0f
-        if (p.totalSteps <= 0) return 0f
-        return (p.stepIndex.toFloat() / p.totalSteps).coerceIn(0f, 1f)
     }
 
     /** 全功能页运行中的进度行（设计稿 05：「3/12 步 · 8s」） */

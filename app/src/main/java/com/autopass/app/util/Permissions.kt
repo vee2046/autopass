@@ -88,6 +88,33 @@ object Permissions {
     fun isNotificationEnabled(context: Context): Boolean =
         NotificationManagerCompat.from(context).areNotificationsEnabled()
 
+    /**
+     * 系统设置里「无障碍服务」是否已经勾选了本应用的服务。
+     *
+     * 用它来判定「用户刚刚授权」，而不是用 A11yService.status：
+     * status 的初值是 DISABLED，App 启动时服务连上会从 DISABLED 翻成 ENABLED ——
+     * 那是「本来就有权限」，不是「刚授权」，用它会把每次开 App 都误判成刚授权。
+     * 系统开关在启动那一瞬间就是确定值，false → true 的跳变才是真正的授权动作。
+     *
+     * 顺带说明：读的是**系统设置**而不是服务是否已连接，
+     * 因为用户切完开关按返回时，服务可能还没 connect 完，
+     * 用 status 会漏掉这一次跳变（错过授权那一刻就不会再触发）。
+     */
+    fun isAccessibilityEnabled(context: Context): Boolean {
+        val raw = Settings.Secure.getString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty()
+        if (raw.isBlank()) return false
+        val pkg = context.packageName
+        return raw.split(':').any { entry ->
+            if (!entry.startsWith("$pkg/")) return@any false
+            // 系统里写的是全限定类名；部分 ROM 会带 feedbackType 后缀
+            val cls = entry.substringAfter('/', "").substringBefore('#')
+            cls.substringAfterLast('.') == "A11yService"
+        }
+    }
+
     /** 是否已被列入「忽略电池优化」名单 */
     fun isBatteryOptimizationIgnored(context: Context): Boolean {
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false

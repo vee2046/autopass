@@ -76,7 +76,7 @@ class MainActivity : ComponentActivity() {
     ) { uri ->
         val store = (application as AutoPassApp).store
         if (uri == null) {
-            backToFloating()
+            minimizeToFloating()
         } else {
             runCatching {
                 contentResolver.openOutputStream(uri)?.use {
@@ -87,7 +87,7 @@ class MainActivity : ComponentActivity() {
             }.onFailure {
                 toast("导出失败：${it.message}")
             }
-            backToFloating()
+            minimizeToFloating()
         }
     }
 
@@ -97,7 +97,7 @@ class MainActivity : ComponentActivity() {
     ) { uri ->
         val store = (application as AutoPassApp).store
         if (uri == null) {
-            backToFloating()
+            minimizeToFloating()
         } else {
             runCatching {
                 val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
@@ -108,7 +108,7 @@ class MainActivity : ComponentActivity() {
             }.onFailure {
                 toast("导入失败：${it.message}")
             }
-            backToFloating()
+            minimizeToFloating()
         }
     }
 
@@ -125,10 +125,9 @@ class MainActivity : ComponentActivity() {
                 AppRoot(
                     launchFlowId = launchFlowId,
                     // 把 App 退到后台，让悬浮面板露在目标 App 上面
-                    onShowFloating = {
-                        FloatingService.instance?.showPanel()
-                        moveTaskToBack(true)
-                    }
+                    onShowFloating = { minimizeToFloating() },
+                    // 无障碍 / 悬浮窗权限刚拿到时自动最小化，只留悬浮窗
+                    onMinimizeToFloating = { minimizeToFloating() }
                 )
             }
         }
@@ -167,7 +166,7 @@ class MainActivity : ComponentActivity() {
                 showTextDialog("重命名流程", flow.name) { value ->
                     store.upsertFlow(flow.copy(name = value, updatedAt = System.currentTimeMillis()))
                     toast("已重命名为「$value」")
-                    backToFloating()
+                    minimizeToFloating()
                 }
             } else {
                 val step = flow.steps.firstOrNull { it.id == stepId }
@@ -181,7 +180,7 @@ class MainActivity : ComponentActivity() {
                             )
                         )
                         toast("已保存")
-                        backToFloating()
+                        minimizeToFloating()
                     }
                 }
             }
@@ -219,7 +218,7 @@ class MainActivity : ComponentActivity() {
                     store.upsertFlow(updated)
                     toast("已保存")
                 }
-                backToFloating()
+                minimizeToFloating()
             }
         }
     }
@@ -270,7 +269,7 @@ class MainActivity : ComponentActivity() {
             .setView(box)
             .setPositiveButton("确定") { _, _ -> onOk(input.text.toString().trim()) }
             .setNegativeButton("取消", null)
-            .setOnDismissListener { backToFloating() }
+            .setOnDismissListener { minimizeToFloating() }
             .show()
     }
 
@@ -300,11 +299,18 @@ class MainActivity : ComponentActivity() {
                 if (v == null) toast("请输入数字") else onOk(v.coerceIn(min, max))
             }
             .setNegativeButton("取消", null)
-            .setOnDismissListener { backToFloating() }
+            .setOnDismissListener { minimizeToFloating() }
             .show()
     }
 
-    private fun backToFloating() {
+    /**
+     * 退到后台，只留悬浮窗。
+     *
+     * 顺序有讲究：先 showPanel 再 moveTaskToBack ——
+     * 悬浮窗的可见性裁决是「App 在前台就藏起来」，所以真正 attach 的时机
+     * 是 onPause（isForeground 置 false）之后的那次 showPanel。
+     */
+    private fun minimizeToFloating() {
         FloatingService.instance?.showPanel()
         moveTaskToBack(true)
     }
@@ -313,14 +319,19 @@ class MainActivity : ComponentActivity() {
 
     /**
      * 生命周期 → 悬浮窗可见性：
-     * - 正常路径（App 前台）：悬浮面板**照常显示**。新设计里 App 只是极简启动页，
-     *   悬浮层才是主界面，前台把悬浮窗藏掉的话，启动页上的「显示悬浮面板」按下去就没反应了。
-     * - wantForeground（悬浮层回前台弹原生输入框 / 文件选择器）：这时才藏悬浮窗，
-     *   处理完由 backToFloating() 重新 showPanel + 退到后台。
+     * - 正常路径（App 前台）：悬浮面板**藏起来**。启动页是极简的，玻璃底的悬浮条压在它上面
+     *   会透出启动页的文字，看着很脏；启动页上的「显示悬浮面板」按钮走 moveTaskToBack，
+     *   退到后台后悬浮层自然接管。
+     * - wantForeground（悬浮层回前台弹原生输入框 / 文件选择器）：这时同样藏悬浮窗，
+     *   处理完由 minimizeToFloating() 重新 showPanel + 退到后台。
+     *
+     * `isForeground` 在 super.onResume() **之前**置位：super.onResume() 会把 ON_RESUME
+     * 派发给 Lifecycle 观察者，AppRoot 的自动最小化逻辑要在这个回调里判断「当前在前台」，
+     * 晚一步置位就会把前台的回调误判成后台。
      */
     override fun onResume() {
-        super.onResume()
         MainActivity.isForeground = true
+        super.onResume()
         if (wantForeground) {
             wantForeground = false
             // 保留「正在编辑哪个流程」等状态，处理完输入还能回到原来的界面
@@ -349,8 +360,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        super.onPause()
+        // 同样先置位再 super：ON_PAUSE 观察者里要按「已经不在前台」来判断
         MainActivity.isForeground = false
+        super.onPause()
         // 退到后台：悬浮窗接管
         FloatingService.instance?.showPanel()
     }
@@ -368,7 +380,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AppRoot(
     launchFlowId: MutableStateFlow<String?>,
-    onShowFloating: () -> Unit
+    onShowFloating: () -> Unit,
+    onMinimizeToFloating: () -> Unit
 ) {
     val ctx = LocalContext.current
     val app = ctx.applicationContext as AutoPassApp
@@ -390,15 +403,59 @@ private fun AppRoot(
         if (!granted) toast("未授权通知，任务结束时不会提醒")
     }
 
+    // —— 无障碍刚授权 → 自动最小化，只留悬浮窗 ——————————————————————————
+    //
+    // 基线（启动那一刻的权限快照）用来区分「本来就有」和「这次刚拿到」：
+    // 只有后者才自动最小化，否则每次打开 App 都会被立刻弹走，用户连版本号都看不到。
+    //
+    // 无障碍基线读的是**系统设置**（瞬时确定值），不是服务是否已连接：
+    // 用户切完开关按返回时服务可能还没 connect 完，用连接状态会漏掉这一次跳变。
+    //
+    // 它是 var 而不是 val：处理完这一次授权后要置成 true ——
+    // 否则用户重新打开 App 时又会命中「刚授权」，被弹第二次。
+    var baselineA11y by remember { mutableStateOf(Permissions.isAccessibilityEnabled(ctx)) }
+
+    /**
+     * 无障碍刚授权 → 退到后台，屏幕上只剩悬浮窗。
+     *
+     * 只认「无障碍刚授权」这一件事：
+     * - 无障碍服务一上线，悬浮窗就走 TYPE_ACCESSIBILITY_OVERLAY，
+     *   这种窗口类型**不需要**「显示在其他应用上层」权限也能显示 ——
+     *   所以「先开无障碍后开悬浮窗」和「先开悬浮窗后开无障碍」两种顺序都能在
+     *   无障碍到位的那一刻自动最小化，不用等两个权限都齐。
+     * - 反过来，只拿到悬浮窗权限而无障碍没开的话，悬浮窗虽然显示得出来，
+     *   但一行流程也跑不了（没有无障碍就没有手势注入），留 App 在前面反而更清楚。
+     */
+    fun autoMinimizeIfJustGranted() {
+        val a11yNow = A11yService.status.value == ServiceStatus.ENABLED
+        if (!a11yNow) return
+        // 基线是「本来就有」而不是「这次刚拿到」→ 不动（否则每次开 App 都被弹走）
+        if (baselineA11y) return
+        // 不在前台就别动：等下一次 ON_RESUME 再处理，否则用户还在系统设置页就被弹走
+        if (!MainActivity.isForeground) return
+        // 这一次授权已经处理过：置位基线，用户重新打开 App 时不会再被弹第二次
+        baselineA11y = true
+        onMinimizeToFloating()
+    }
+
     // 悬浮窗权限状态：每次回到前台重新读一次（用户可能在系统设置里改过）
     DisposableEffect(Unit) {
         val owner = ctx as? LifecycleOwner
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) overlayGranted = overlay.canDraw
+            if (event == Lifecycle.Event.ON_RESUME) {
+                overlayGranted = overlay.canDraw
+                // 从系统设置页回来：这时权限可能刚刚到位
+                autoMinimizeIfJustGranted()
+            }
         }
         owner?.lifecycle?.addObserver(observer)
         overlayGranted = overlay.canDraw
         onDispose { owner?.lifecycle?.removeObserver(observer) }
+    }
+
+    // 服务连上可能比 ON_RESUME 晚几十毫秒：状态一变就再判一次
+    LaunchedEffect(serviceStatus, overlayGranted) {
+        autoMinimizeIfJustGranted()
     }
 
     fun startRun(flow: Flow) {

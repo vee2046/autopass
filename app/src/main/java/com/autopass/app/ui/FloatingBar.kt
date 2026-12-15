@@ -13,15 +13,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.OpenInFull
@@ -61,24 +57,22 @@ enum class FloatingBarState { IDLE, RUNNING, PAUSED }
  * 悬浮条压在别人的 App 上，挡住的每一 dp 都是别人的屏幕，能省一个按钮就省一个。
  * 暂停 / 继续在全功能面板的状态行里仍然保留，窄条只留最高频的「跑起来 / 停下来」。
  *
- * 左侧内缘有一条 3dp 竖向进度线：
- * - 空闲：没有轨道
- * - 运行：品牌蓝填充
- * - 暂停：琥珀色填充（蓝 = 引擎在跑，琥珀 = 进度被冻住）
- *
- * 没有这层区分的话，暂停态的 ▶ 和空闲态的 ▶ 长得一模一样，用户分不出来。
+ * **左内缘的竖向进度线已经去掉**（v0.3.7）：
+ * 它原本承担两件事 —— 表示运行状态、表示进度百分比。
+ * 前者已经被两态按钮的颜色接管了（红 = 跑着、琥珀 = 冻住、蓝 = 空闲），
+ * 后者在窄条里本来就没有数字兜底，只是一根填不满的竖条，
+ * 却占了 3dp 宽 + 10dp 上下留白，还跟按钮挤在同一列里。
+ * 现在胶囊里只剩三个图标，宽度从 34dp 收到 32dp。
  *
  * 尺寸演进：52 × 184（初版）→ 47 × 166（v0.3.4，缩 10%）→ 34 × 126（v0.3.5，边距压到最小）
- * → **34 × 94**（v0.3.6，4 个按钮合成 3 个，高度再降 32dp）。
+ * → 34 × 94（v0.3.6，4 个按钮合成 3 个）→ **32 × 94**（v0.3.7，去掉进度线，宽度再收 2dp）。
  *
  * 代价是触控区从 44dp 一路降到 30dp —— 悬浮条压在别人的 App 上，
- * 省下来的那几十 dp 屏幕比触控余量值钱。进度线因此缩到 3dp 并让出内缘，
- * 免得跟按钮叠在一起。
+ * 省下来的那几十 dp 屏幕比触控余量值钱。
  */
 @Composable
 fun FloatingRunBar(
     state: FloatingBarState,
-    progress: Float,
     pointerOn: Boolean,
     onToggleRun: () -> Unit,
     onTogglePointer: () -> Unit,
@@ -91,7 +85,7 @@ fun FloatingRunBar(
 
     Box(
         Modifier
-            .width(34.dp)
+            .width(32.dp)
             .height(94.dp)
             .clip(BarShape)
             .background(c.glassBg)
@@ -100,39 +94,6 @@ fun FloatingRunBar(
                 detectDragGestures { _, amount -> onDrag(amount.x, amount.y) }
             }
     ) {
-        // 左内缘竖向进度线
-        Box(
-            Modifier
-                .align(Alignment.CenterStart)
-                .padding(start = 1.5.dp)
-                .width(3.dp)
-                .fillMaxHeight()
-                .padding(vertical = 10.dp)
-        ) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(
-                        if (running || paused) {
-                            if (c.isDark) Color(0x1FFFFFFF) else Color(0x1F101828)
-                        } else {
-                            Color.Transparent
-                        }
-                    )
-            )
-            if (running || paused) {
-                Box(
-                    Modifier
-                        .align(Alignment.TopStart)
-                        .fillMaxWidth()
-                        .fillMaxHeight(progress.coerceIn(0f, 1f))
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(if (paused) c.pause else c.brand)
-                )
-            }
-        }
-
         // 3 个按钮竖排：按钮之间只留 1dp，图标统一 20dp
         Column(
             Modifier
